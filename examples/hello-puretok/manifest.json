@@ -1,0 +1,9 @@
+{
+  "id": "puretok.hello",
+  "name": "Hello PureTok",
+  "version": "1.0",
+  "author": "PureTok",
+  "description": "Sample DEX plugin: logs startup, shows dialog from settings, and logs sensor blocks.",
+  "entry": "app.puretok.hello.HelloPlugin",
+  "min_api": 1
+}

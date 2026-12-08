@@ -1,0 +1,9 @@
+*.apk
+*.keystore
+*.jks
+build/
+tools/
+.cache/
+__pycache__/
+*.pyc
+MargyT-main/
