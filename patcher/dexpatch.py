@@ -1,11 +1,9 @@
-"""Bytecode-level DEX scanner & smali rewriter for PureTok (TikTok 48.1.3)."""
+"""Bytecode-level DEX scanner & dexlib2 batch rewriter for PureTok (TikTok 48.1.3)."""
 
 from __future__ import annotations
 
 import hashlib
 import os
-import re
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -285,231 +283,6 @@ def dex_needs_patch(dex_bytes: bytes) -> Tuple[bool, Set[str]]:
     return (has_call or bool(special_found)), special_found
 
 
-_INVOKE_RX = re.compile(
-    r"^(\s*)invoke-(virtual|direct|super|interface|static)(/range)?\s+(\{[^}]+\}),\s+(\S+)$"
-)
-
-
-def _rewrite_smali_calls(text: str) -> Tuple[str, int]:
-    lines = text.splitlines(keepends=True)
-    if lines and any(lines[0].strip().endswith(c) for c in SKIP_SELF_CLASSES):
-        return text, 0
-    changed = 0
-    out: List[str] = []
-    for line in lines:
-        m = _INVOKE_RX.match(line.rstrip("\r\n"))
-        if m:
-            indent, kind, rng, regs, ref = m.groups()
-            rule = _REWRITE_MAP.get(ref)
-            if rule is not None:
-                is_static_orig, dst_ref = rule
-                if (kind == "static") == is_static_orig:
-                    nl = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
-                    rng_sfx = rng or ""
-                    out.append(f"{indent}invoke-static{rng_sfx} {regs}, {dst_ref}{nl}")
-                    changed += 1
-                    continue
-        out.append(line)
-    return "".join(out), changed
-
-
-def _inject_ab_prefix(method_body: str, key_reg: str, kind: str, class_reg: Optional[str] = None) -> str:
-    """Inject a FlagsGuard check at the top of an AB/Settings method."""
-    if kind == "Z":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkBool(Ljava/lang/String;)Ljava/lang/Boolean;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    invoke-virtual {{v0}}, Ljava/lang/Boolean;->booleanValue()Z\n"
-            f"    move-result v0\n"
-            f"    return v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "I":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkInt(Ljava/lang/String;)Ljava/lang/Integer;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    invoke-virtual {{v0}}, Ljava/lang/Integer;->intValue()I\n"
-            f"    move-result v0\n"
-            f"    return v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "J":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkLong(Ljava/lang/String;)Ljava/lang/Long;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    invoke-virtual {{v0}}, Ljava/lang/Long;->longValue()J\n"
-            f"    move-result-wide v0\n"
-            f"    return-wide v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "F":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkFloat(Ljava/lang/String;)Ljava/lang/Float;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    invoke-virtual {{v0}}, Ljava/lang/Float;->floatValue()F\n"
-            f"    move-result v0\n"
-            f"    return v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "D":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkDouble(Ljava/lang/String;)Ljava/lang/Double;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    invoke-virtual {{v0}}, Ljava/lang/Double;->doubleValue()D\n"
-            f"    move-result-wide v0\n"
-            f"    return-wide v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "S":
-        snip = (
-            f"    invoke-static {{{key_reg}}}, Lapp/puretok/core/FlagsGuard;->checkString(Ljava/lang/String;)Ljava/lang/String;\n"
-            f"    move-result-object v0\n"
-            f"    if-eqz v0, :puretok_orig\n"
-            f"    return-object v0\n"
-            f"    :puretok_orig\n"
-        )
-    elif kind == "O":
-        cls = class_reg or "v0"
-        if class_reg:
-            snip = (
-                f"    invoke-static {{{key_reg}, {cls}}}, Lapp/puretok/core/FlagsGuard;->checkObject(Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;\n"
-                f"    move-result-object v0\n"
-                f"    if-eqz v0, :puretok_orig\n"
-                f"    return-object v0\n"
-                f"    :puretok_orig\n"
-            )
-        else:
-            snip = (
-                f"    const/4 v0, 0x0\n"
-                f"    invoke-static {{{key_reg}, v0}}, Lapp/puretok/core/FlagsGuard;->checkObject(Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;\n"
-                f"    move-result-object v0\n"
-                f"    if-eqz v0, :puretok_orig\n"
-                f"    return-object v0\n"
-                f"    :puretok_orig\n"
-            )
-    else:
-        return method_body
-
-    # Insert right after .registers N / .locals N line (or .prologue)
-    m = re.search(r"(^\s*\.(?:registers|locals)\s+\d+\r?\n)", method_body, flags=re.MULTILINE)
-    if not m:
-        return method_body
-    # Note: if method uses .locals, v0 is still local 0; if .registers N, v0 is local 0.
-    return method_body[:m.end()] + snip + method_body[m.end():]
-
-
-def _patch_ab_class(text: str, specs: Dict[str, Tuple[str, str, Optional[str]]]) -> Tuple[str, int]:
-    """Patch methods matching signature in specs: {method_sig: (key_reg, kind, class_reg)}."""
-    count = 0
-    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
-    out: List[str] = []
-    for part in parts:
-        first_line = part.splitlines()[0] if part else ""
-        matched = None
-        for sig, cfg in specs.items():
-            if sig in first_line:
-                matched = cfg
-                break
-        if matched is not None and ":puretok_orig" not in part:
-            key_reg, kind, cls_reg = matched
-            new_part = _inject_ab_prefix(part, key_reg, kind, cls_reg)
-            if new_part != part:
-                count += 1
-                part = new_part
-        out.append(part)
-    return "".join(out), count
-
-
-def _patch_google_auth(text: str) -> Tuple[str, int]:
-    rx = re.compile(r"(\.method public final isAvailable\(\)Z\b.*?\.end method)", re.DOTALL)
-    m = rx.search(text)
-    if not m:
-        return text, 0
-    repl = (
-        ".method public final isAvailable()Z\n"
-        "    .registers 1\n"
-        "    const/4 v0, 0x0\n"
-        "    return v0\n"
-        ".end method"
-    )
-    return text[:m.start()] + repl + text[m.end():], 1
-
-
-def _patch_poll_cell(text: str) -> Tuple[str, int]:
-    """Replace userPollOption field reads in PollCell.B6 & C6 with FlagsGuard.pollOptionPeek."""
-    rx = re.compile(
-        r"^(\s*)iget-object\s+(v\d+|p\d+),\s+(v\d+|p\d+),\s+"
-        r"Lcom/ss/android/ugc/aweme/comment/model/PollInfo;->userPollOption:Ljava/lang/Integer;$",
-        re.MULTILINE,
-    )
-    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
-    out: List[str] = []
-    cnt = 0
-    for part in parts:
-        head = part.splitlines()[0] if part else ""
-        if " B6(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)I" in head or \
-           " C6(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)Z" in head:
-            def _sub(m: re.Match) -> str:
-                nonlocal cnt
-                cnt += 1
-                ind, dst, obj = m.groups()
-                return (
-                    f"{ind}invoke-static {{{obj}}}, Lapp/puretok/core/FlagsGuard;->pollOptionPeek("
-                    f"Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)Ljava/lang/Integer;\n"
-                    f"{ind}move-result-object {dst}"
-                )
-            part = rx.sub(_sub, part)
-        out.append(part)
-    return "".join(out), cnt
-
-
-def _patch_share_package(text: str) -> Tuple[str, int]:
-    """Notify ShareGuard when AwemeSharePackage is constructed for a video share sheet."""
-    if "ShareGuard;->onSharePackage" in text:
-        return text, 0
-    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
-    out: List[str] = []
-    cnt = 0
-    for part in parts:
-        head = part.splitlines()[0] if part else ""
-        if " <init>(" in head:
-            new_part = re.sub(
-                r"^(\s*)return-void$",
-                r"\1invoke-static {p0}, Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V\n\1return-void",
-                part,
-                flags=re.MULTILINE,
-            )
-            if new_part != part:
-                cnt += 1
-                part = new_part
-        out.append(part)
-    return "".join(out), cnt
-
-
-def _patch_ss_http_call(text: str) -> Tuple[str, int]:
-    """Block analytics/telemetry hosts at Retrofit SsHttpCall execution time."""
-    if "NetGuard;->checkRetrofitCall" in text:
-        return text, 0
-    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
-    out: List[str] = []
-    cnt = 0
-    for part in parts:
-        head = part.splitlines()[0] if part else ""
-        if " getResponseWithInterceptorChain()" in head:
-            m = re.search(r"(^\s*\.(?:registers|locals)\s+\d+\r?\n)", part, flags=re.MULTILINE)
-            if m:
-                call = "    invoke-static {p0}, Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V\n"
-                part = part[:m.end()] + call + part[m.end():]
-                cnt += 1
-        out.append(part)
-    return "".join(out), cnt
-
-
 # TikTok 48.1.3 AB specs:
 # SettingsManager (static LIZ..LJII, instance LJIIIIZZ):
 SETTINGS_MANAGER_SPECS: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -550,8 +323,9 @@ MS4M_SPECS: Dict[str, Tuple[str, str, Optional[str]]] = {
 
 def rules_fingerprint() -> str:
     h = hashlib.sha256()
-    with open(__file__, "rb") as f:
-        h.update(f.read())
+    for p in (__file__, os.path.join(os.path.dirname(__file__), "java", "FastDexRewriter.java")):
+        with open(p, "rb") as f:
+            h.update(f.read())
     return h.hexdigest()[:16]
 
 
@@ -603,6 +377,17 @@ def patch_batch_fast(
         with open(rules_file, "w", encoding="utf-8") as rf:
             for cls in sorted(SKIP_SELF_CLASSES):
                 rf.write(f"SKIP|{cls}\n")
+            for cls in sorted(SPECIAL_CLASSES):
+                if cls not in ("Lcom/bytedance/ies/abmock/SettingsManager;", "Lms4/m;"):
+                    rf.write(f"SPECIAL|{cls}\n")
+            for cls, specs in (
+                ("Lcom/bytedance/ies/abmock/SettingsManager;", SETTINGS_MANAGER_SPECS),
+                ("Lms4/m;", MS4M_SPECS),
+            ):
+                for sig, (key_reg, kind, cls_reg) in specs.items():
+                    kp = int(key_reg[1:])
+                    cp_idx = -1 if cls_reg is None else int(cls_reg[1:])
+                    rf.write(f"AB|{cls}|{sig.strip()}|{kp}|{kind}|{cp_idx}\n")
             for ow, mn, desc, is_st, tc, tm, td in REWRITES:
                 # Split td = "(params)ret"
                 rp = td.index(")")
@@ -646,82 +431,3 @@ def patch_batch_fast(
             else:
                 results[dn] = (orig_bytes, 0)
     return results
-
-
-def patch_single_dex(dex_name: str, dex_bytes: bytes, api_level: int, cache_dir: Optional[str]) -> Tuple[bytes, int]:
-    """Disassemble, patch, and reassemble a single DEX file (with optional disk cache)."""
-    fp = rules_fingerprint()
-    src_hash = hashlib.sha256(dex_bytes).hexdigest()[:16]
-    cache_path = os.path.join(cache_dir, f"{dex_name}.{src_hash}.{fp}.dex") if cache_dir else None
-    if cache_path and os.path.isfile(cache_path):
-        with open(cache_path, "rb") as f:
-            return f.read(), -1  # -1 indicates cache hit
-
-    with tempfile.TemporaryDirectory(prefix="puretok-dex-") as tmp:
-        in_dex = os.path.join(tmp, dex_name)
-        smali_dir = os.path.join(tmp, "smali")
-        out_dex = os.path.join(tmp, "out.dex")
-        with open(in_dex, "wb") as f:
-            f.write(dex_bytes)
-
-        apktool_jar = toolchain.ensure_apktool_jar()
-        subprocess.run(
-            ["java", "-Xmx2g", "-cp", apktool_jar, "com.android.tools.smali.baksmali.Main",
-             "d", "--api", str(api_level), in_dex, "-o", smali_dir],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        )
-
-        total_changes = 0
-        for dp, _, fns in os.walk(smali_dir):
-            for fn in fns:
-                if not fn.endswith(".smali"):
-                    continue
-                p = os.path.join(dp, fn)
-                with open(p, "r", encoding="utf-8", errors="ignore") as f:
-                    orig = f.read()
-                cur, ch = _rewrite_smali_calls(orig)
-                total_changes += ch
-
-                rel = os.path.relpath(p, smali_dir).replace("\\", "/")
-                if rel == "com/bytedance/ies/abmock/SettingsManager.smali":
-                    cur, c2 = _patch_ab_class(cur, SETTINGS_MANAGER_SPECS)
-                    total_changes += c2
-                elif rel == "ms4/m.smali":
-                    cur, c2 = _patch_ab_class(cur, MS4M_SPECS)
-                    total_changes += c2
-                elif rel == "com/bytedance/lobby/google/GoogleAuth.smali":
-                    cur, c2 = _patch_google_auth(cur)
-                    total_changes += c2
-                elif rel == "com/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell.smali":
-                    cur, c2 = _patch_poll_cell(cur)
-                    total_changes += c2
-                elif rel == "com/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage.smali":
-                    cur, c2 = _patch_share_package(cur)
-                    total_changes += c2
-                elif rel == "com/bytedance/retrofit2/SsHttpCall.smali":
-                    cur, c2 = _patch_ss_http_call(cur)
-                    total_changes += c2
-
-                if cur != orig:
-                    with open(p, "w", encoding="utf-8") as f:
-                        f.write(cur)
-
-        if total_changes == 0:
-            return dex_bytes, 0
-
-        apktool_jar = toolchain.ensure_apktool_jar()
-        subprocess.run(
-            ["java", "-Xmx2g", "-cp", apktool_jar, "com.android.tools.smali.smali.Main",
-             "a", "--api", str(api_level), smali_dir, "-o", out_dex],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        )
-        with open(out_dex, "rb") as f:
-            patched = f.read()
-
-        if cache_path:
-            os.makedirs(cache_dir, exist_ok=True)
-            tmp_cache = cache_path + ".part"
-            with open(tmp_cache, "wb") as f:
-                f.write(patched)
-            os.replace(tmp_cache, cache_path)
-        return patched, total_changes

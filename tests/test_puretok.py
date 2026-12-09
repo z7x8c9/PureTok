@@ -40,35 +40,119 @@ class PureTokTests(unittest.TestCase):
         self.assertIn("android.permission.REQUEST_INSTALL_PACKAGES", doc2.strings)
         self.assertIn("PureTok", doc2.strings)
 
-    def test_smali_call_rewrite(self):
-        smali = (
-            ".class public Ltest/Demo;\n"
-            ".method public test(Landroid/hardware/SensorManager;)V\n"
-            "    invoke-virtual {p1, v0}, Landroid/hardware/SensorManager;->getDefaultSensor(I)Landroid/hardware/Sensor;\n"
-            "    invoke-static {v0, v1}, Lcom/ss/android/common/applog/AppLog;->onEvent(Landroid/content/Context;Ljava/lang/String;)V\n"
-            "    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V\n"
-            "    invoke-virtual {v0}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;\n"
-            "    return-void\n"
-            ".end method\n"
-        )
-        patched, cnt = dexpatch._rewrite_smali_calls(smali)
-        self.assertEqual(cnt, 4)
-        self.assertIn("Lapp/puretok/core/SensorGuard;->getDefaultSensor", patched)
-        self.assertIn("Lapp/puretok/core/TelemetryGuard;->oldAppLogOnEvent2", patched)
-        self.assertIn("Lapp/puretok/core/ShareGuard;->onSetPrimaryClip", patched)
-        self.assertIn("Lapp/puretok/core/NetGuard;->openConnection(Ljava/net/URL;)Ljava/net/URLConnection;", patched)
+    def test_fast_dex_rewriter_calls_and_specials(self):
+        apktool_jar = toolchain.ensure_apktool_jar()
+        with tempfile.TemporaryDirectory() as tmp:
+            smali_dir = os.path.join(tmp, "smali")
+            os.makedirs(smali_dir)
+            fixtures = {
+                "Demo.smali": (
+                    ".class public Ltest/Demo;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public test(Landroid/hardware/SensorManager;)V\n"
+                    "    .registers 4\n"
+                    "    const/4 v0, 0x1\n"
+                    "    invoke-virtual {p1, v0}, Landroid/hardware/SensorManager;->getDefaultSensor(I)Landroid/hardware/Sensor;\n"
+                    "    invoke-static {v0, v1}, Lcom/ss/android/common/applog/AppLog;->onEvent(Landroid/content/Context;Ljava/lang/String;)V\n"
+                    "    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V\n"
+                    "    invoke-virtual {v0}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;\n"
+                    "    return-void\n"
+                    ".end method\n"
+                ),
+                "GoogleAuth.smali": (
+                    ".class public Lcom/bytedance/lobby/google/GoogleAuth;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public final isAvailable()Z\n"
+                    "    .registers 2\n"
+                    "    const/4 v0, 0x1\n"
+                    "    return v0\n"
+                    ".end method\n"
+                ),
+                "PollCell.smali": (
+                    ".class public Lcom/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public B6(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)I\n"
+                    "    .registers 4\n"
+                    "    iget-object v0, p1, Lcom/ss/android/ugc/aweme/comment/model/PollInfo;->userPollOption:Ljava/lang/Integer;\n"
+                    "    const/4 v0, 0x0\n"
+                    "    return v0\n"
+                    ".end method\n"
+                ),
+                "AwemeSharePackage.smali": (
+                    ".class public Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public constructor <init>(Ljava/lang/Object;)V\n"
+                    "    .registers 3\n"
+                    "    return-void\n"
+                    ".end method\n"
+                ),
+                "SsHttpCall.smali": (
+                    ".class public Lcom/bytedance/retrofit2/SsHttpCall;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public getResponseWithInterceptorChain()LX/0AsR;\n"
+                    "    .registers 4\n"
+                    "    const/4 v0, 0x0\n"
+                    "    return-object v0\n"
+                    ".end method\n"
+                ),
+                "SettingsManager.smali": (
+                    ".class public Lcom/bytedance/ies/abmock/SettingsManager;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public static LIZ(Ljava/lang/String;Z)Z\n"
+                    "    .registers 4\n"
+                    "    return p1\n"
+                    ".end method\n"
+                ),
+                "Ms4m.smali": (
+                    ".class public Lms4/m;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public LJFF(DILjava/lang/String;Z)D\n"
+                    "    .registers 8\n"
+                    "    return-wide p1\n"
+                    ".end method\n"
+                ),
+            }
+            for fn, src in fixtures.items():
+                with open(os.path.join(smali_dir, fn), "w", encoding="utf-8") as f:
+                    f.write(src)
 
-    def test_ss_http_call_patch(self):
-        smali = (
-            ".class public Lcom/bytedance/retrofit2/SsHttpCall;\n"
-            ".method public getResponseWithInterceptorChain()LX/0AsR;\n"
-            "    .registers 10\n"
-            "    return-object v0\n"
-            ".end method\n"
-        )
-        patched, cnt = dexpatch._patch_ss_http_call(smali)
-        self.assertEqual(cnt, 1)
-        self.assertIn("Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V", patched)
+            dex_path = os.path.join(tmp, "test.dex")
+            subprocess.run(
+                ["java", "-cp", apktool_jar, "com.android.tools.smali.smali.Main", "a", "--api", "23", smali_dir, "-o", dex_path],
+                check=True,
+            )
+            with open(dex_path, "rb") as f:
+                raw_dex = f.read()
+
+            res = dexpatch.patch_batch_fast([("classes.dex", raw_dex)], 23, None, 2)
+            patched_dex, cnt = res["classes.dex"]
+            self.assertGreaterEqual(cnt, 10)  # 4 calls + GoogleAuth + PollCell + SharePkg + SsHttpCall + 2 AB
+
+            out_dex = os.path.join(tmp, "patched.dex")
+            out_smali = os.path.join(tmp, "out_smali")
+            with open(out_dex, "wb") as f:
+                f.write(patched_dex)
+            subprocess.run(
+                ["java", "-cp", apktool_jar, "com.android.tools.smali.baksmali.Main", "d", "--api", "23", out_dex, "-o", out_smali],
+                check=True,
+            )
+
+            all_smali = ""
+            for dp, _, fns in os.walk(out_smali):
+                for fn in fns:
+                    if fn.endswith(".smali"):
+                        with open(os.path.join(dp, fn), "r", encoding="utf-8") as f:
+                            all_smali += f.read() + "\n"
+
+            self.assertIn("Lapp/puretok/core/SensorGuard;->getDefaultSensor", all_smali)
+            self.assertIn("Lapp/puretok/core/TelemetryGuard;->oldAppLogOnEvent2", all_smali)
+            self.assertIn("Lapp/puretok/core/ShareGuard;->onSetPrimaryClip", all_smali)
+            self.assertIn("Lapp/puretok/core/NetGuard;->openConnection(Ljava/net/URL;)Ljava/net/URLConnection;", all_smali)
+            self.assertIn("Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V", all_smali)
+            self.assertIn("Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V", all_smali)
+            self.assertIn("Lapp/puretok/core/FlagsGuard;->pollOptionPeek(", all_smali)
+            self.assertIn("Lapp/puretok/core/FlagsGuard;->checkBool(Ljava/lang/String;)Ljava/lang/Boolean;", all_smali)
+            self.assertIn("Lapp/puretok/core/FlagsGuard;->checkDouble(Ljava/lang/String;)Ljava/lang/Double;", all_smali)
 
     def test_netguard_url_matching(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,18 +197,6 @@ class PureTokTests(unittest.TestCase):
                 check=True,
             )
             subprocess.run(["java", "-cp", f"{cls_dir}{os.pathsep}{android_jar}", "Probe"], check=True)
-
-    def test_share_package_patch(self):
-        smali = (
-            ".class public Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;\n"
-            ".method public constructor <init>(LX/0LxD;)V\n"
-            "    .registers 2\n"
-            "    return-void\n"
-            ".end method\n"
-        )
-        patched, cnt = dexpatch._patch_share_package(smali)
-        self.assertEqual(cnt, 1)
-        self.assertIn("Lapp/puretok/core/ShareGuard;->onSharePackage", patched)
 
     def test_plugin_build(self):
         with tempfile.TemporaryDirectory() as tmp:

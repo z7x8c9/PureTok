@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
 import json
 import os
 import subprocess
@@ -149,25 +148,20 @@ def build_apk(
 
         print("==> Scanning DEX files for PureTok hooks", flush=True)
         dex_names = sorted(n for n in apk.names() if n.endswith(".dex"))
-        fast_items = []
-        special_names: List[str] = []
+        batch_items = []
         for dn in dex_names:
             raw_d = apk.read(dn)
-            needs, specials = dexpatch.dex_needs_patch(raw_d)
+            needs, _ = dexpatch.dex_needs_patch(raw_d)
             if needs:
-                if specials:
-                    special_names.append(dn)
-                else:
-                    fast_items.append((dn, raw_d))
-        print(f"    {len(fast_items)} call-site DEX (dexlib2) + {len(special_names)} special DEX (smali), workers={workers}", flush=True)
+                batch_items.append((dn, raw_d))
+        print(f"    {len(batch_items)} DEX files queued for dexlib2 in-memory rewrite, workers={workers}", flush=True)
 
         cache_dir = os.path.join(ROOT, ".cache", "dex") if use_cache else None
         total_edits = 0
         cache_hits = 0
 
-        if fast_items:
-            print("    Running dexlib2 batch rewriter...", flush=True)
-            fast_res = dexpatch.patch_batch_fast(fast_items, min_api, cache_dir, workers)
+        if batch_items:
+            fast_res = dexpatch.patch_batch_fast(batch_items, min_api, cache_dir, workers)
             for dn, (new_bytes, cnt) in sorted(fast_res.items()):
                 if cnt == -1:
                     cache_hits += 1
@@ -176,26 +170,8 @@ def build_apk(
                     total_edits += cnt
                     apk.replace(dn, new_bytes)
 
-        if special_names:
-            payloads: Dict[str, bytes] = {dn: apk.read(dn) for dn in special_names}
-
-            def _worker(dn: str):
-                return dn, dexpatch.patch_single_dex(dn, payloads[dn], min_api, cache_dir)
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(special_names))) as pool:
-                futs = [pool.submit(_worker, dn) for dn in special_names]
-                for idx, fut in enumerate(concurrent.futures.as_completed(futs), 1):
-                    dn, (new_bytes, cnt) = fut.result()
-                    if cnt == -1:
-                        cache_hits += 1
-                        apk.replace(dn, new_bytes)
-                    elif cnt > 0:
-                        total_edits += cnt
-                        apk.replace(dn, new_bytes)
-                    print(f"    [special {idx}/{len(special_names)}] {dn}: {'cache' if cnt == -1 else f'{cnt} edits'}", flush=True)
-
         apk.add(next_dex, injected_dex)
-        print(f"    total call-site/special edits={total_edits}, cache hits={cache_hits}", flush=True)
+        print(f"    total edits={total_edits}, cache hits={cache_hits}", flush=True)
 
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         unaligned = out_path + ".unaligned.apk"

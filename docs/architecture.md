@@ -8,13 +8,12 @@ PureTok модифицирует универсальный APK TikTok (`com.zhi
 tiktok-48-1-3.apk
   ├── AndroidManifest.xml      ──▶ patcher/axml.py       ──▶ имя PureTok, REQUEST_INSTALL_PACKAGES, отключение аналитики, инъекция PureProvider/PureSettingsActivity
   ├── res/a/ap{d,e}.xml        ──▶ patcher/icon_gen.py   ──▶ перекраска адаптивной векторной иконки + 5 PNG плотностей
-  ├── classes*.dex (25)        ──▶ FastDexRewriter       ──▶ batch dexlib2-перепись SensorManager, TelephonyManager, URL, AppLog, WakeLock, JobScheduler, FeedItemList, Video, ClipboardManager
-  ├── classes{6,7,12,40}.dex   ──▶ baksmali / smali      ──▶ NetGuard в SsHttpCall, префиксы FlagsGuard в SettingsManager и ms4/m, PollCell, ShareGuard в AwemeSharePackage, GoogleAuth fallback
+  ├── classes*.dex (29)        ──▶ FastDexRewriter       ──▶ batch dexlib2-перепись в памяти: call-site хуки + SsHttpCall, SettingsManager, ms4/m, PollCell, AwemeSharePackage и GoogleAuth
   └── sdk/ + runtime/          ──▶ javac + d8            ──▶ classes61.dex (PureTok runtime + PurePlugin SDK)
 ```
 
 > [!NOTE]
-> `FastDexRewriter` (`dexlib2`) переписывает вызовы в 25 DEX-файлах за один проход JVM без распаковки smali на диск. Через `baksmali`/`smali` проходят только 4 DEX с точечной правкой тел методов.
+> `FastDexRewriter` (`dexlib2`) переписывает вызовы и тела методов во всех 29 DEX-файлах за один проход JVM в памяти, без распаковки smali на диск.
 
 ## Модули защиты и модификации
 
