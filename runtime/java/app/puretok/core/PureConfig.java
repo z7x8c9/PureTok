@@ -22,6 +22,7 @@ public final class PureConfig {
     public static final String KEY_SENSORS_CAMERA = "allow_sensors_camera";
     public static final String KEY_POWER_SAVER = "power_saver";
     public static final String KEY_FORCE_H264 = "force_h264";
+    public static final String KEY_REDUCE_ANIMATIONS = "reduce_animations";
     public static final String KEY_REGION_ON = "region_spoof";
     public static final String KEY_REGION_ISO = "region_iso";
     public static final String KEY_REGION_MCCMNC = "region_mccmnc";
@@ -60,6 +61,7 @@ public final class PureConfig {
     private static volatile boolean allowSensorsInCamera = true;
     private static volatile boolean powerSaver = true;
     private static volatile boolean forceH264 = false;
+    private static volatile boolean reduceAnimations = false;
     private static volatile boolean regionSpoof = true;
     private static volatile String regionIso = "nl";
     private static volatile String regionMccMnc = "20408";
@@ -99,6 +101,7 @@ public final class PureConfig {
         allowSensorsInCamera = p.getBoolean(KEY_SENSORS_CAMERA, true);
         powerSaver = p.getBoolean(KEY_POWER_SAVER, true);
         forceH264 = p.getBoolean(KEY_FORCE_H264, false);
+        reduceAnimations = p.getBoolean(KEY_REDUCE_ANIMATIONS, false);
         regionSpoof = p.getBoolean(KEY_REGION_ON, true);
         regionIso = p.getString(KEY_REGION_ISO, "nl");
         regionMccMnc = p.getString(KEY_REGION_MCCMNC, "20408");
@@ -163,6 +166,7 @@ public final class PureConfig {
         out.put(KEY_SENSORS_CAMERA, allowSensorsInCamera);
         out.put(KEY_POWER_SAVER, powerSaver);
         out.put(KEY_FORCE_H264, forceH264);
+        out.put(KEY_REDUCE_ANIMATIONS, reduceAnimations);
         out.put(KEY_REGION_ON, regionSpoof);
         out.put(KEY_REGION_ISO, regionIso);
         out.put(KEY_REGION_MCCMNC, regionMccMnc);
@@ -209,6 +213,7 @@ public final class PureConfig {
     public static boolean isSensorsAllowedInCamera() { return allowSensorsInCamera; }
     public static boolean isPowerSaver() { return powerSaver; }
     public static boolean isForceH264() { return forceH264; }
+    public static boolean isReduceAnimations() { return reduceAnimations; }
     public static boolean isRegionSpoof() { return regionSpoof; }
     public static String regionIso() { return regionIso; }
     public static String regionMccMnc() { return regionMccMnc; }

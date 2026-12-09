@@ -134,6 +134,16 @@ public final class FlagsGuard {
             }
         }
 
+        // 5. Reduced UI animations & Lottie FPS (battery optimization)
+        if (PureConfig.isReduceAnimations()) {
+            if ("lottie_frame_rate_gap".equals(key)) return Integer.valueOf(2);
+            if ("feed_animation_simplification".equals(key)
+                    || "feed_live_card_fps_opt".equals(key)) {
+                return Integer.valueOf(1);
+            }
+            if ("search_key_frame_disable_animation".equals(key)) return Boolean.TRUE;
+        }
+
         // 5. Unlocked TikTok features
         if (PureConfig.isUnlockFeatures()) {
             Object v = OVERRIDES.get(key);

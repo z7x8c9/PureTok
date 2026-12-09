@@ -101,7 +101,7 @@ public final class PureSettingsActivity extends Activity {
         addSection("Приватность и датчики");
         LinearLayout privCard = addCard();
         addToggle(privCard, "Блокировка телеметрии",
-                "Отключает AppLog, AppsFlyer и SDKMonitor",
+                "Отключает AppLog, AppsFlyer, SDKMonitor и домены аналитики",
                 PureConfig.KEY_TELEMETRY, PureConfig.isTelemetryBlocked());
         addToggle(privCard, "Блокировка датчиков",
                 "Закрывает доступ к акселерометру, гироскопу и магнитометру",
@@ -119,6 +119,9 @@ public final class PureSettingsActivity extends Activity {
         addToggle(powerCard, "Принудительный H.264",
                 "Отключает декодирование ByteVC1 для снижения нагрева",
                 PureConfig.KEY_FORCE_H264, PureConfig.isForceH264());
+        addToggle(powerCard, "Упростить анимации и Lottie",
+                "Снижает частоту Lottie и тяжёлых анимаций в ленте",
+                PureConfig.KEY_REDUCE_ANIMATIONS, PureConfig.isReduceAnimations());
 
         // 3. Region
         addSection("Регион");
@@ -145,7 +148,7 @@ public final class PureSettingsActivity extends Activity {
                 "Удаляет параметры отслеживания при копировании",
                 PureConfig.KEY_CLEAN_LINKS, PureConfig.isCleanLinks());
         addToggle(featCard, "Кнопки в меню «Поделиться»",
-                "Панель «Чистая ссылка» и «Только аудио»",
+                "Панель «Чистая ссылка», «Только аудио» и «Статистика»",
                 PureConfig.KEY_SHARE_BAR, PureConfig.isShareBar());
         addToggle(featCard, "Скрыть рекламу",
                 "Убирает рекламные ролики из ленты и сплеш",

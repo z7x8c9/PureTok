@@ -1,11 +1,12 @@
 """Lightweight unit checks for PureTok patcher modules and plugin packager."""
 
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
 
-from patcher import axml, dexpatch, icon_gen, plugin
+from patcher import axml, dexpatch, icon_gen, plugin, toolchain
 
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -46,14 +47,72 @@ class PureTokTests(unittest.TestCase):
             "    invoke-virtual {p1, v0}, Landroid/hardware/SensorManager;->getDefaultSensor(I)Landroid/hardware/Sensor;\n"
             "    invoke-static {v0, v1}, Lcom/ss/android/common/applog/AppLog;->onEvent(Landroid/content/Context;Ljava/lang/String;)V\n"
             "    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V\n"
+            "    invoke-virtual {v0}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;\n"
             "    return-void\n"
             ".end method\n"
         )
         patched, cnt = dexpatch._rewrite_smali_calls(smali)
-        self.assertEqual(cnt, 3)
+        self.assertEqual(cnt, 4)
         self.assertIn("Lapp/puretok/core/SensorGuard;->getDefaultSensor", patched)
         self.assertIn("Lapp/puretok/core/TelemetryGuard;->oldAppLogOnEvent2", patched)
         self.assertIn("Lapp/puretok/core/ShareGuard;->onSetPrimaryClip", patched)
+        self.assertIn("Lapp/puretok/core/NetGuard;->openConnection(Ljava/net/URL;)Ljava/net/URLConnection;", patched)
+
+    def test_ss_http_call_patch(self):
+        smali = (
+            ".class public Lcom/bytedance/retrofit2/SsHttpCall;\n"
+            ".method public getResponseWithInterceptorChain()LX/0AsR;\n"
+            "    .registers 10\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        patched, cnt = dexpatch._patch_ss_http_call(smali)
+        self.assertEqual(cnt, 1)
+        self.assertIn("Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V", patched)
+
+    def test_netguard_url_matching(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            android_jar = toolchain.find_android_jar()
+            cls_dir = os.path.join(tmp, "cls")
+            os.makedirs(cls_dir, exist_ok=True)
+            probe = os.path.join(tmp, "Probe.java")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write(
+                    "import app.puretok.core.NetGuard;\n"
+                    "public class Probe {\n"
+                    "  public static void main(String[] a) {\n"
+                    "    String[] blk = {\n"
+                    "      \"https://log-va.tiktokv.com/service/2/app_log/\",\n"
+                    "      \"https://mon-sg.byteoversea.com/monitor/collect/batch/\",\n"
+                    "      \"https://mcs.tiktok.com/v1/list\",\n"
+                    "      \"https://analytics.tiktok.com/api/v2\",\n"
+                    "      \"https://app-measurement.com/a\",\n"
+                    "      \"https://o123.ingest.sentry.io/api/1/store/\",\n"
+                    "      \"https://api16-normal.tiktokv.com/service/2/app_log/\"\n"
+                    "    };\n"
+                    "    String[] ok = {\n"
+                    "      \"https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/feed/\",\n"
+                    "      \"https://mssdk16-normal.tiktokv.com/get_token\",\n"
+                    "      \"https://login.tiktok.com/passport/user/login/\",\n"
+                    "      \"https://v16m.tiktokcdn.com/video.mp4\",\n"
+                    "      \"https://api.github.com/repos/z7x8c9/PureTok/releases/latest\"\n"
+                    "    };\n"
+                    "    for (String u : blk) if (!NetGuard.isBlockedUrl(u)) throw new AssertionError(\"missed: \" + u);\n"
+                    "    for (String u : ok) if (NetGuard.isBlockedUrl(u)) throw new AssertionError(\"false positive: \" + u);\n"
+                    "  }\n"
+                    "}\n"
+                )
+            subprocess.run(
+                [
+                    "javac", "-cp", android_jar, "-d", cls_dir,
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "NetGuard.java"),
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "PureConfig.java"),
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "Diary.java"),
+                    probe,
+                ],
+                check=True,
+            )
+            subprocess.run(["java", "-cp", f"{cls_dir}{os.pathsep}{android_jar}", "Probe"], check=True)
 
     def test_share_package_patch(self):
         smali = (

@@ -62,13 +62,20 @@ jobs:
 
           APK_URL="${INPUT_URL:-${SECRET_URL:-$VAR_URL}}"
           if [ -z "$APK_URL" ]; then
-            echo "::error::Missing base TikTok APK URL. Pass tiktok_apk_url input or set TIKTOK_APK_URL secret/variable."
-            exit 1
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Missing base TikTok APK URL. Pass tiktok_apk_url input or set TIKTOK_APK_URL secret/variable."
+              exit 1
+            fi
+            echo "::notice::TIKTOK_APK_URL not configured; skipping CI release build for tag push."
+            echo "has_apk=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "has_apk=true" >> "$GITHUB_OUTPUT"
           curl -fL --retry 3 -o base_tiktok.apk "$APK_URL"
           ls -lh base_tiktok.apk
 
       - name: Prepare signing keystore
+        if: steps.meta.outputs.has_apk == 'true'
         id: sign
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -82,6 +89,7 @@ jobs:
           fi
 
       - name: Build PureTok APK & sample plugin
+        if: steps.meta.outputs.has_apk == 'true'
         env:
           KS_PASS: ${{ secrets.KEYSTORE_PASS }}
           KS_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -98,11 +106,13 @@ jobs:
           python -m patcher.plugin examples/hello-puretok
 
       - name: Verify APK signature
+        if: steps.meta.outputs.has_apk == 'true'
         run: |
           APKSIGNER=$(ls -1d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
           "$APKSIGNER" verify --verbose "build/PureTok-${{ steps.meta.outputs.version }}.apk"
 
       - name: Publish GitHub Release
+        if: steps.meta.outputs.has_apk == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version }}

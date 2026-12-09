@@ -120,6 +120,12 @@ REWRITES: List[Tuple[str, str, str, bool, str, str, str]] = [
     # ---- Clipboard clean links -> ShareGuard ----
     ("Landroid/content/ClipboardManager;", "setPrimaryClip", "(Landroid/content/ClipData;)V", False,
      "Lapp/puretok/core/ShareGuard;", "onSetPrimaryClip", "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V"),
+
+    # ---- Network telemetry domains -> NetGuard ----
+    ("Ljava/net/URL;", "openConnection", "()Ljava/net/URLConnection;", False,
+     "Lapp/puretok/core/NetGuard;", "openConnection", "(Ljava/net/URL;)Ljava/net/URLConnection;"),
+    ("Ljava/net/URL;", "openConnection", "(Ljava/net/Proxy;)Ljava/net/URLConnection;", False,
+     "Lapp/puretok/core/NetGuard;", "openConnection", "(Ljava/net/URL;Ljava/net/Proxy;)Ljava/net/URLConnection;"),
 ]
 
 # Skip rewriting inside SDKs' own classes to prevent recursion
@@ -138,6 +144,7 @@ SPECIAL_CLASSES = {
     "Lcom/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell;",
     "Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;",
     "Lcom/bytedance/lobby/google/GoogleAuth;",
+    "Lcom/bytedance/retrofit2/SsHttpCall;",
 }
 
 # Build fast lookup map: full_orig_ref -> (is_static_orig, replacement_ref)
@@ -226,6 +233,7 @@ def verify_runtime_targets(injected_dex: bytes) -> None:
         "Lapp/puretok/core/FlagsGuard;->checkObject(Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;",
         "Lapp/puretok/core/FlagsGuard;->pollOptionPeek(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)Ljava/lang/Integer;",
         "Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V",
+        "Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V",
     }
     missing = sorted(needed - defined)
     if missing:
@@ -483,6 +491,25 @@ def _patch_share_package(text: str) -> Tuple[str, int]:
     return "".join(out), cnt
 
 
+def _patch_ss_http_call(text: str) -> Tuple[str, int]:
+    """Block analytics/telemetry hosts at Retrofit SsHttpCall execution time."""
+    if "NetGuard;->checkRetrofitCall" in text:
+        return text, 0
+    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
+    out: List[str] = []
+    cnt = 0
+    for part in parts:
+        head = part.splitlines()[0] if part else ""
+        if " getResponseWithInterceptorChain()" in head:
+            m = re.search(r"(^\s*\.(?:registers|locals)\s+\d+\r?\n)", part, flags=re.MULTILINE)
+            if m:
+                call = "    invoke-static {p0}, Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V\n"
+                part = part[:m.end()] + call + part[m.end():]
+                cnt += 1
+        out.append(part)
+    return "".join(out), cnt
+
+
 # TikTok 48.1.3 AB specs:
 # SettingsManager (static LIZ..LJII, instance LJIIIIZZ):
 SETTINGS_MANAGER_SPECS: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -670,6 +697,9 @@ def patch_single_dex(dex_name: str, dex_bytes: bytes, api_level: int, cache_dir:
                     total_changes += c2
                 elif rel == "com/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage.smali":
                     cur, c2 = _patch_share_package(cur)
+                    total_changes += c2
+                elif rel == "com/bytedance/retrofit2/SsHttpCall.smali":
+                    cur, c2 = _patch_ss_http_call(cur)
                     total_changes += c2
 
                 if cur != orig:

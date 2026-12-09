@@ -1,10 +1,12 @@
 package app.puretok.core;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -20,13 +22,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.ss.android.ugc.aweme.base.model.UrlModel;
 import com.ss.android.ugc.aweme.feed.model.Aweme;
+import com.ss.android.ugc.aweme.feed.model.AwemeStatistics;
+import com.ss.android.ugc.aweme.feed.model.BitRate;
+import com.ss.android.ugc.aweme.feed.model.Video;
 import com.ss.android.ugc.aweme.music.model.Music;
+import com.ss.android.ugc.aweme.profile.model.User;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,9 +42,14 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -157,63 +169,186 @@ public final class ShareGuard {
         final String audioUrl = firstPlayUrl(music);
         final String audioTitle = safeFileTitle(music, aweme.getAid());
 
-        if (cleanLink == null && audioUrl == null) return;
-
         float d = activity.getResources().getDisplayMetrics().density;
         boolean night = (activity.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
 
+        final HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setTag(BAR_TAG);
+        scroller.setHorizontalScrollBarEnabled(false);
+
         LinearLayout bar = new LinearLayout(activity);
-        bar.setTag(BAR_TAG);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding((int) (8 * d), 0, (int) (8 * d), 0);
 
+        boolean first = true;
         if (cleanLink != null) {
-            bar.addView(makeChip(activity, d, night, "Чистая ссылка", new View.OnClickListener() {
+            addBarChip(bar, activity, d, night, "Чистая ссылка", !first, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PureTok", cleanLink));
                     Toast.makeText(activity, "Чистая ссылка скопирована", Toast.LENGTH_SHORT).show();
-                    dismissBar(content, bar);
+                    dismissBar(content, scroller);
                 }
-            }));
+            });
+            first = false;
         }
         if (audioUrl != null) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = (int) (8 * d);
-            TextView chip = makeChip(activity, d, night, "Только аудио", new View.OnClickListener() {
+            addBarChip(bar, activity, d, night, "Только аудио", !first, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    dismissBar(content, bar);
+                    dismissBar(content, scroller);
                     downloadAudio(activity.getApplicationContext(), audioUrl, audioTitle);
                 }
             });
-            bar.addView(chip, lp);
+            first = false;
         }
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        closeLp.leftMargin = (int) (8 * d);
-        bar.addView(makeChip(activity, d, night, "×", new View.OnClickListener() {
+        addBarChip(bar, activity, d, night, "Статистика", !first, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                dismissBar(content, bar);
+                dismissBar(content, scroller);
+                showStatsDialog(activity, aweme);
             }
-        }), closeLp);
+        });
+        addBarChip(bar, activity, d, night, "×", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismissBar(content, scroller);
+            }
+        });
+
+        scroller.addView(bar);
 
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         flp.topMargin = statusBarHeight(activity) + (int) (12 * d);
-        content.addView(bar, flp);
+        content.addView(scroller, flp);
 
         MAIN.postDelayed(new Runnable() {
             @Override
             public void run() {
-                dismissBar(content, bar);
+                dismissBar(content, scroller);
             }
         }, 9000);
+    }
+
+    private static void addBarChip(LinearLayout bar, Activity a, float d, boolean night,
+                                   String text, boolean withMargin, View.OnClickListener click) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (withMargin) lp.leftMargin = (int) (8 * d);
+        bar.addView(makeChip(a, d, night, text, click), lp);
+    }
+
+    private static void showStatsDialog(final Activity activity, Aweme aweme) {
+        final String text = buildStatsText(aweme);
+        new AlertDialog.Builder(activity)
+                .setTitle("Статистика видео")
+                .setMessage(text)
+                .setPositiveButton("Копировать", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PureTok Stats", text));
+                        Toast.makeText(activity, "Статистика скопирована", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    public static String buildStatsText(Aweme aweme) {
+        StringBuilder sb = new StringBuilder();
+        User author = aweme.getAuthor();
+        if (author != null) {
+            String nick = nonEmpty(author.getNickname(), "—");
+            String handle = author.getUniqueId();
+            sb.append("Автор: ").append(nick);
+            if (handle != null && !handle.isEmpty()) sb.append(" (@").append(handle).append(")");
+            sb.append('\n');
+            if (author.getRegion() != null && !author.getRegion().isEmpty()) {
+                sb.append("Регион автора: ").append(author.getRegion()).append('\n');
+            }
+        }
+        if (aweme.getRegion() != null && !aweme.getRegion().isEmpty()) {
+            sb.append("Регион видео: ").append(aweme.getRegion()).append('\n');
+        }
+        if (aweme.getCreateTime() > 0L) {
+            String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+                    .format(new Date(aweme.getCreateTime() * 1000L));
+            sb.append("Опубликовано: ").append(dt).append('\n');
+        }
+        if (aweme.getAid() != null && !aweme.getAid().isEmpty()) {
+            sb.append("ID: ").append(aweme.getAid()).append('\n');
+        }
+
+        Video video = aweme.getVideo();
+        if (video != null) {
+            sb.append('\n').append("Видеопоток:\n");
+            BitRate best = pickPrimaryBitRate(video.getBitRate());
+            int w = video.getWidth();
+            int h = video.getHeight();
+            if (best != null && best.getVideoWidth() > 0 && best.getVideoHeight() > 0) {
+                w = best.getVideoWidth();
+                h = best.getVideoHeight();
+            }
+            if (w > 0 && h > 0) sb.append("Разрешение: ").append(w).append("x").append(h).append('\n');
+            if (video.getDuration() > 0) {
+                sb.append(String.format(Locale.US, "Длительность: %.1f сек\n", video.getDuration() / 1000.0));
+            }
+            if (best != null) {
+                sb.append("Кодек: ").append(best.isBytevc1() == 1 ? "ByteVC1 (HEVC)" : "H.264 (AVC)").append('\n');
+                if (best.getBitRate() > 0) {
+                    sb.append("Битрейт: ").append(best.getBitRate() / 1000).append(" kbps\n");
+                }
+                if (best.getFps() > 0) {
+                    sb.append("FPS: ").append(best.getFps()).append('\n');
+                }
+                if (best.getGearName() != null && !best.getGearName().isEmpty()) {
+                    sb.append("Профиль: ").append(best.getGearName()).append('\n');
+                }
+                if (best.getSize() > 0) {
+                    sb.append(String.format(Locale.US, "Размер: %.2f МБ\n", best.getSize() / (1024.0 * 1024.0)));
+                }
+            }
+        }
+
+        AwemeStatistics st = aweme.getStatistics();
+        if (st != null) {
+            sb.append('\n').append("Счётчики:\n");
+            sb.append("Просмотры: ").append(fmtCount(st.getPlayCount())).append('\n');
+            sb.append("Лайки: ").append(fmtCount(st.getDiggCount())).append('\n');
+            sb.append("Комментарии: ").append(fmtCount(st.getCommentCount())).append('\n');
+            sb.append("Репосты: ").append(fmtCount(st.getShareCount())).append('\n');
+            sb.append("Избранное: ").append(fmtCount(st.getCollectCount())).append('\n');
+            sb.append("Скачивания: ").append(fmtCount(st.getDownloadCount())).append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    private static BitRate pickPrimaryBitRate(List<BitRate> rates) {
+        if (rates == null || rates.isEmpty()) return null;
+        BitRate best = rates.get(0);
+        for (BitRate br : rates) {
+            if (br != null && (best == null || br.getBitRate() > best.getBitRate())) {
+                best = br;
+            }
+        }
+        return best;
+    }
+
+    private static String fmtCount(long n) {
+        DecimalFormatSymbols sym = new DecimalFormatSymbols(Locale.US);
+        sym.setGroupingSeparator(' ');
+        DecimalFormat df = new DecimalFormat("#,##0", sym);
+        return df.format(n);
+    }
+
+    private static String nonEmpty(String s, String fallback) {
+        return (s == null || s.isEmpty()) ? fallback : s;
     }
 
     private static void dismissBar(ViewGroup content, View bar) {
