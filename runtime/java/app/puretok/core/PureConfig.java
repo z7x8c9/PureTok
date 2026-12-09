@@ -33,6 +33,8 @@ public final class PureConfig {
     public static final String KEY_STOP_WORDS = "stop_words";
     public static final String KEY_NO_WATERMARK = "no_watermark";
     public static final String KEY_POLL_PEEK = "poll_peek";
+    public static final String KEY_CLEAN_LINKS = "clean_links";
+    public static final String KEY_SHARE_BAR = "share_audio_bar";
     public static final String KEY_AUTO_UPDATE = "auto_update_on_launch";
 
     public static final String[][] REGIONS = {
@@ -70,6 +72,8 @@ public final class PureConfig {
     private static volatile String[] stopWords = new String[0];
     private static volatile boolean noWatermark = true;
     private static volatile boolean pollPeek = true;
+    private static volatile boolean cleanLinks = true;
+    private static volatile boolean shareBar = true;
     private static volatile boolean autoUpdateOnLaunch = true;
 
     private PureConfig() {}
@@ -107,6 +111,8 @@ public final class PureConfig {
         stopWords = parseWords(stopWordsRaw);
         noWatermark = p.getBoolean(KEY_NO_WATERMARK, true);
         pollPeek = p.getBoolean(KEY_POLL_PEEK, true);
+        cleanLinks = p.getBoolean(KEY_CLEAN_LINKS, true);
+        shareBar = p.getBoolean(KEY_SHARE_BAR, true);
         autoUpdateOnLaunch = p.getBoolean(KEY_AUTO_UPDATE, true);
     }
 
@@ -168,6 +174,8 @@ public final class PureConfig {
         out.put(KEY_STOP_WORDS, stopWordsRaw);
         out.put(KEY_NO_WATERMARK, noWatermark);
         out.put(KEY_POLL_PEEK, pollPeek);
+        out.put(KEY_CLEAN_LINKS, cleanLinks);
+        out.put(KEY_SHARE_BAR, shareBar);
         out.put(KEY_AUTO_UPDATE, autoUpdateOnLaunch);
         return out.toString(2);
     }
@@ -213,5 +221,7 @@ public final class PureConfig {
     public static String[] stopWords() { return stopWords; }
     public static boolean isNoWatermark() { return noWatermark; }
     public static boolean isPollPeek() { return pollPeek; }
+    public static boolean isCleanLinks() { return cleanLinks; }
+    public static boolean isShareBar() { return shareBar; }
     public static boolean isAutoUpdateOnLaunch() { return autoUpdateOnLaunch; }
 }

@@ -136,11 +136,17 @@ public final class PureSettingsActivity extends Activity {
         addSection("Функции и лента");
         LinearLayout featCard = addCard();
         addToggle(featCard, "Скрытые функции",
-                "Опросы, голосовые, баннеры, новые эмодзи и PiP",
+                "Опросы, голосовые, стикеры и фото в комментариях, новые эмодзи, перемотка",
                 PureConfig.KEY_UNLOCK_FEATURES, PureConfig.isUnlockFeatures());
         addToggle(featCard, "Результаты опросов сразу",
                 "Показывает проценты в комментариях без голосования",
                 PureConfig.KEY_POLL_PEEK, PureConfig.isPollPeek());
+        addToggle(featCard, "Чистые ссылки",
+                "Удаляет параметры отслеживания при копировании",
+                PureConfig.KEY_CLEAN_LINKS, PureConfig.isCleanLinks());
+        addToggle(featCard, "Кнопки в меню «Поделиться»",
+                "Панель «Чистая ссылка» и «Только аудио»",
+                PureConfig.KEY_SHARE_BAR, PureConfig.isShareBar());
         addToggle(featCard, "Скрыть рекламу",
                 "Убирает рекламные ролики из ленты и сплеш",
                 PureConfig.KEY_REMOVE_ADS, PureConfig.isRemoveAds());

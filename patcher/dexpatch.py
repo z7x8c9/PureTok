@@ -116,6 +116,10 @@ REWRITES: List[Tuple[str, str, str, bool, str, str, str]] = [
      "Lapp/puretok/core/FeedGuard;", "filterGetItems", "(Lcom/ss/android/ugc/aweme/feed/model/FeedItemList;)Ljava/util/List;"),
     ("Lcom/ss/android/ugc/aweme/feed/model/Video;", "getDownloadAddr", "()Lcom/ss/android/ugc/aweme/base/model/UrlModel;", False,
      "Lapp/puretok/core/FeedGuard;", "downloadAddr", "(Lcom/ss/android/ugc/aweme/feed/model/Video;)Lcom/ss/android/ugc/aweme/base/model/UrlModel;"),
+
+    # ---- Clipboard clean links -> ShareGuard ----
+    ("Landroid/content/ClipboardManager;", "setPrimaryClip", "(Landroid/content/ClipData;)V", False,
+     "Lapp/puretok/core/ShareGuard;", "onSetPrimaryClip", "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V"),
 ]
 
 # Skip rewriting inside SDKs' own classes to prevent recursion
@@ -132,6 +136,7 @@ SPECIAL_CLASSES = {
     "Lcom/bytedance/ies/abmock/SettingsManager;",
     "Lms4/m;",
     "Lcom/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell;",
+    "Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;",
     "Lcom/bytedance/lobby/google/GoogleAuth;",
 }
 
@@ -220,6 +225,7 @@ def verify_runtime_targets(injected_dex: bytes) -> None:
         "Lapp/puretok/core/FlagsGuard;->checkString(Ljava/lang/String;)Ljava/lang/String;",
         "Lapp/puretok/core/FlagsGuard;->checkObject(Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;",
         "Lapp/puretok/core/FlagsGuard;->pollOptionPeek(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)Ljava/lang/Integer;",
+        "Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V",
     }
     missing = sorted(needed - defined)
     if missing:
@@ -454,6 +460,29 @@ def _patch_poll_cell(text: str) -> Tuple[str, int]:
     return "".join(out), cnt
 
 
+def _patch_share_package(text: str) -> Tuple[str, int]:
+    """Notify ShareGuard when AwemeSharePackage is constructed for a video share sheet."""
+    if "ShareGuard;->onSharePackage" in text:
+        return text, 0
+    parts = re.split(r"(?=^\.method )", text, flags=re.MULTILINE)
+    out: List[str] = []
+    cnt = 0
+    for part in parts:
+        head = part.splitlines()[0] if part else ""
+        if " <init>(" in head:
+            new_part = re.sub(
+                r"^(\s*)return-void$",
+                r"\1invoke-static {p0}, Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V\n\1return-void",
+                part,
+                flags=re.MULTILINE,
+            )
+            if new_part != part:
+                cnt += 1
+                part = new_part
+        out.append(part)
+    return "".join(out), cnt
+
+
 # TikTok 48.1.3 AB specs:
 # SettingsManager (static LIZ..LJII, instance LJIIIIZZ):
 SETTINGS_MANAGER_SPECS: Dict[str, Tuple[str, str, Optional[str]]] = {
@@ -638,6 +667,9 @@ def patch_single_dex(dex_name: str, dex_bytes: bytes, api_level: int, cache_dir:
                     total_changes += c2
                 elif rel == "com/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell.smali":
                     cur, c2 = _patch_poll_cell(cur)
+                    total_changes += c2
+                elif rel == "com/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage.smali":
+                    cur, c2 = _patch_share_package(cur)
                     total_changes += c2
 
                 if cur != orig:

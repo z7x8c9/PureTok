@@ -3,6 +3,7 @@ package app.puretok.core;
 import com.ss.android.ugc.aweme.comment.model.PollInfo;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,8 +26,10 @@ public final class FlagsGuard {
         OVERRIDES.put("tt_comment_repost_interaction", one);
         OVERRIDES.put("enable_self_repost", one);
 
-        // Multi-photo comments, comment translation, unlimited hashtags
+        // Multi-photo comments, editing, comment translation, unlimited hashtags
         OVERRIDES.put("comment_multi_photo_group", Integer.valueOf(2));
+        OVERRIDES.put("comment_photo_publish", one);
+        OVERRIDES.put("comment_photo_support_editing_v3", one);
         OVERRIDES.put("studio_publish_limit_hashtag_switch", zero);
         OVERRIDES.put("comment_auto_translation_enabled", one);
         OVERRIDES.put("comment_auto_translation_consumer_style", Integer.valueOf(2));
@@ -34,7 +37,7 @@ public final class FlagsGuard {
         OVERRIDES.put("comment_auto_translation_display_button_under_dnt", one);
         OVERRIDES.put("tt_comment_auto_translation_v2", zero);
 
-        // Profile banners & layout fixes (48.1.3)
+        // Profile banners & layout variant 3 (left-aligned stats, right avatar on banner)
         OVERRIDES.put("profile_bg_in_allow_list", one);
         OVERRIDES.put("profile_bg_enable_consumption_group", Integer.valueOf(3));
         OVERRIDES.put("profile_bg_delete_enable", Boolean.TRUE);
@@ -43,6 +46,18 @@ public final class FlagsGuard {
         OVERRIDES.put("profile_bg_translation_range_fix", Boolean.TRUE);
         OVERRIDES.put("profile_left_align", one);
         OVERRIDES.put("profile_left_align_ab_group", Integer.valueOf(11));
+        OVERRIDES.put("profile_left_align_avatar_and_info_merge", one);
+        OVERRIDES.put("profile_left_align_avatar_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_avatar_at_right_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_right_avatar_nickname_opt_v2", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_right_avatar_large_font_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_right_avatar_nickname_wordbreak_opt", Boolean.TRUE);
+        OVERRIDES.put("enable_profile_left_align_second_line_two_lines_show", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_relation_info_font_size_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_small_avatar", zero);
+        OVERRIDES.put("profile_left_align_bio_style_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_cta_style_opt", Boolean.TRUE);
+        OVERRIDES.put("profile_left_align_advance_feature_style_opt", Boolean.TRUE);
 
         // TikTok new emojis (comments, DM, reposts, stories)
         OVERRIDES.put("tt_cmt_new_emoji", one);
@@ -54,11 +69,13 @@ public final class FlagsGuard {
         OVERRIDES.put("reverse_comment_exposed_emoji", zero);
         OVERRIDES.put("comment_input_hide_emoji_bar", zero);
 
-        // Feed UX & camera tools
+        // Seekbar, photo-mode tap clear screen, and camera tools
+        OVERRIDES.put("enable_video_seekbar_visible", one);
+        OVERRIDES.put("photo_mode_tap_clear_screen_enable", one);
+        OVERRIDES.put("camera_teleprompter_mode", one);
         OVERRIDES.put("fyp_auto_scroll", one);
         OVERRIDES.put("enable_pip_feed", one);
         OVERRIDES.put("feed_pip_show_condition_exp", Boolean.FALSE);
-        OVERRIDES.put("camera_teleprompter_mode", one);
         OVERRIDES.put("long_press_speed_up_lock", one);
         OVERRIDES.put("circle_search_block", zero);
     }
@@ -96,6 +113,12 @@ public final class FlagsGuard {
             if ("ug_incentive_preprefetch_fission_enable".equals(key)
                     || "preload_uninstall_opt".equals(key)) {
                 return Boolean.FALSE;
+            }
+            if ("milo_battery_get_opt_exp".equals(key)) {
+                return Integer.valueOf(1);
+            }
+            if ("playback_strategy_battery_notify".equals(key)) {
+                return Boolean.TRUE;
             }
         }
 
@@ -170,6 +193,17 @@ public final class FlagsGuard {
             return buildConfig(type,
                     new String[]{"enable", "maxOptions", "maxOptionLength", "maxTitleLength", "tooltipLimitDays"},
                     new Object[]{Boolean.TRUE, Integer.valueOf(4), Integer.valueOf(50), Integer.valueOf(120), Integer.valueOf(7)});
+        }
+        if ("comment_sticker_config".equals(key)) {
+            return buildConfig(type,
+                    new String[]{"stickerSendEnable", "stickerClickEnable", "stickerHotEnable"},
+                    new Object[]{Integer.valueOf(1), Integer.valueOf(1), Integer.valueOf(1)});
+        }
+        if ("seekbar_show_thumbnail_when_drag_v2".equals(key)) {
+            return buildConfig(type,
+                    new String[]{"avoidMultiTimeDownload", "threshHold", "scenes"},
+                    new Object[]{Boolean.TRUE, Long.valueOf(0L),
+                            Arrays.asList("homepage_hot", "homepage_follow", "homepage_friends", "personal_homepage", "others_homepage")});
         }
         return null;
     }

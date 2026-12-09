@@ -45,13 +45,27 @@ class PureTokTests(unittest.TestCase):
             ".method public test(Landroid/hardware/SensorManager;)V\n"
             "    invoke-virtual {p1, v0}, Landroid/hardware/SensorManager;->getDefaultSensor(I)Landroid/hardware/Sensor;\n"
             "    invoke-static {v0, v1}, Lcom/ss/android/common/applog/AppLog;->onEvent(Landroid/content/Context;Ljava/lang/String;)V\n"
+            "    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V\n"
             "    return-void\n"
             ".end method\n"
         )
         patched, cnt = dexpatch._rewrite_smali_calls(smali)
-        self.assertEqual(cnt, 2)
+        self.assertEqual(cnt, 3)
         self.assertIn("Lapp/puretok/core/SensorGuard;->getDefaultSensor", patched)
         self.assertIn("Lapp/puretok/core/TelemetryGuard;->oldAppLogOnEvent2", patched)
+        self.assertIn("Lapp/puretok/core/ShareGuard;->onSetPrimaryClip", patched)
+
+    def test_share_package_patch(self):
+        smali = (
+            ".class public Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;\n"
+            ".method public constructor <init>(LX/0LxD;)V\n"
+            "    .registers 2\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        patched, cnt = dexpatch._patch_share_package(smali)
+        self.assertEqual(cnt, 1)
+        self.assertIn("Lapp/puretok/core/ShareGuard;->onSharePackage", patched)
 
     def test_plugin_build(self):
         with tempfile.TemporaryDirectory() as tmp:

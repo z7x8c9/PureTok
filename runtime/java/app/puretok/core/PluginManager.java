@@ -92,6 +92,10 @@ public final class PluginManager {
         topActivity = new WeakReference<Activity>(activity);
     }
 
+    static Activity topActivityRef() {
+        return topActivity.get();
+    }
+
     public static void init(Context context) {
         if (context == null) return;
         PLUGINS.clear();
