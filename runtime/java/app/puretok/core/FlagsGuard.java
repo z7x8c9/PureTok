@@ -99,7 +99,19 @@ public final class FlagsGuard {
             }
         }
 
-        // 4. Unlocked TikTok features
+        // 4. Forced hardware H.264 codec (disables heavy ByteVC1 decoding)
+        if (PureConfig.isForceH264()) {
+            if ("enable_bytevc1".equals(key)) return Boolean.FALSE;
+            if ("enable_h264_hw_decoder".equals(key) || "enable_hd_h264_hw_decoder".equals(key)) {
+                return Boolean.TRUE;
+            }
+            if ("player_v3_single_reuse_h264_enable".equals(key)) return Integer.valueOf(1);
+            if ("bytevc1_play_addr_policy_unify".equals(key) || "player_v3_mtk_bytevc1_reuse_enable".equals(key)) {
+                return Integer.valueOf(0);
+            }
+        }
+
+        // 5. Unlocked TikTok features
         if (PureConfig.isUnlockFeatures()) {
             Object v = OVERRIDES.get(key);
             if (v != null) return v;

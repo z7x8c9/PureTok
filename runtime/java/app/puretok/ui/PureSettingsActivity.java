@@ -18,12 +18,16 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.List;
 
 import app.puretok.core.BuildInfo;
@@ -38,6 +42,8 @@ import app.puretok.core.Updater;
 public final class PureSettingsActivity extends Activity {
 
     private static final int REQ_PICK_PLUGIN = 4813;
+    private static final int REQ_EXPORT_CFG = 4814;
+    private static final int REQ_IMPORT_CFG = 4815;
 
     private LinearLayout rootList;
     private boolean night;
@@ -110,6 +116,9 @@ public final class PureSettingsActivity extends Activity {
         addToggle(powerCard, "Экономия заряда",
                 "Ограничивает WakeLock, фоновые задачи и префетч",
                 PureConfig.KEY_POWER_SAVER, PureConfig.isPowerSaver());
+        addToggle(powerCard, "Принудительный H.264",
+                "Отключает декодирование ByteVC1 для снижения нагрева",
+                PureConfig.KEY_FORCE_H264, PureConfig.isForceH264());
 
         // 3. Region
         addSection("Регион");
@@ -135,6 +144,18 @@ public final class PureSettingsActivity extends Activity {
         addToggle(featCard, "Скрыть рекламу",
                 "Убирает рекламные ролики из ленты и сплеш",
                 PureConfig.KEY_REMOVE_ADS, PureConfig.isRemoveAds());
+        addToggle(featCard, "Скрыть LIVE в ленте",
+                null,
+                PureConfig.KEY_HIDE_LIVE, PureConfig.isHideLive());
+        addToggle(featCard, "Скрыть товары и Shop",
+                null,
+                PureConfig.KEY_HIDE_SHOP, PureConfig.isHideShop());
+        int swCount = PureConfig.stopWords().length;
+        addRow(featCard, "Стоп-слова в ленте",
+                swCount == 0 ? "Нет" : String.valueOf(swCount),
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { showStopWordsDialog(); }
+                });
         addToggle(featCard, "Скачивание без водяного знака",
                 null,
                 PureConfig.KEY_NO_WATERMARK, PureConfig.isNoWatermark());
@@ -184,9 +205,19 @@ public final class PureSettingsActivity extends Activity {
                     @Override public void onClick(View v) { Updater.checkManual(PureSettingsActivity.this); }
                 });
 
-        // 7. Diagnostics
-        addSection("Журнал");
+        // 7. Backup & Diagnostics
+        addSection("Резервная копия и журнал");
         LinearLayout diagCard = addCard();
+        addRow(diagCard, "Экспорт настроек",
+                "JSON",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { exportSettings(); }
+                });
+        addRow(diagCard, "Импорт настроек",
+                "JSON",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { importSettings(); }
+                });
         addRow(diagCard, "Открыть лог PureTok",
                 null,
                 new View.OnClickListener() {
@@ -233,6 +264,41 @@ public final class PureSettingsActivity extends Activity {
                 .show();
     }
 
+    private void showStopWordsDialog() {
+        final EditText input = new EditText(this);
+        input.setHint("Слова через запятую или с новой строки");
+        input.setText(PureConfig.stopWordsRaw());
+        input.setMinLines(2);
+        int pad = dp(16);
+        input.setPadding(pad, dp(10), pad, dp(10));
+        new AlertDialog.Builder(this)
+                .setTitle("Стоп-слова в ленте")
+                .setView(input)
+                .setPositiveButton("Сохранить", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        PureConfig.setStopWords(input.getText().toString());
+                        render();
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void exportSettings() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, "puretok-settings.json");
+        startActivityForResult(i, REQ_EXPORT_CFG);
+    }
+
+    private void importSettings() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_IMPORT_CFG);
+    }
+
     private void openPluginPicker() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -243,17 +309,47 @@ public final class PureSettingsActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_PLUGIN && resultCode == RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri != null) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQ_PICK_PLUGIN) {
+            try {
+                PluginManager.PluginInfo p = PluginManager.installFromUri(this, uri);
+                Toast.makeText(this, "Установлен: " + p.name, Toast.LENGTH_SHORT).show();
+                render();
+            } catch (Throwable e) {
+                Diary.log("Plugins", "Install failed: " + e);
+                Toast.makeText(this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQ_EXPORT_CFG) {
+            try {
+                byte[] bytes = PureConfig.exportJson().getBytes("UTF-8");
+                OutputStream os = getContentResolver().openOutputStream(uri);
+                if (os == null) throw new IllegalStateException("Cannot write file");
+                try { os.write(bytes); } finally { os.close(); }
+                Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show();
+            } catch (Throwable e) {
+                Diary.log("Config", "Export failed: " + e);
+                Toast.makeText(this, "Ошибка экспорта: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQ_IMPORT_CFG) {
+            try {
+                InputStream in = getContentResolver().openInputStream(uri);
+                if (in == null) throw new IllegalStateException("Cannot read file");
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
                 try {
-                    PluginManager.PluginInfo p = PluginManager.installFromUri(this, uri);
-                    Toast.makeText(this, "Установлен: " + p.name, Toast.LENGTH_SHORT).show();
-                    render();
-                } catch (Throwable e) {
-                    Diary.log("Plugins", "Install failed: " + e);
-                    Toast.makeText(this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                    while ((n = in.read(buf)) != -1) {
+                        if (bos.size() + n > 65536) throw new IllegalStateException("Файл слишком большой");
+                        bos.write(buf, 0, n);
+                    }
+                } finally { in.close(); }
+                int applied = PureConfig.importJson(new String(bos.toByteArray(), "UTF-8"));
+                Toast.makeText(this, "Применено параметров: " + applied, Toast.LENGTH_SHORT).show();
+                render();
+            } catch (Throwable e) {
+                Diary.log("Config", "Import failed: " + e);
+                Toast.makeText(this, "Ошибка импорта: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
     }
