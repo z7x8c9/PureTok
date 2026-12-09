@@ -34,11 +34,25 @@ public final class FlagsGuard {
         OVERRIDES.put("comment_auto_translation_display_button_under_dnt", one);
         OVERRIDES.put("tt_comment_auto_translation_v2", zero);
 
-        // Profile banners & new profile layout
+        // Profile banners & layout fixes (48.1.3)
         OVERRIDES.put("profile_bg_in_allow_list", one);
         OVERRIDES.put("profile_bg_enable_consumption_group", Integer.valueOf(3));
+        OVERRIDES.put("profile_bg_delete_enable", Boolean.TRUE);
+        OVERRIDES.put("profile_bg_image_preview", Boolean.TRUE);
+        OVERRIDES.put("profile_bg_status_bar_immersive_fix", Boolean.TRUE);
+        OVERRIDES.put("profile_bg_translation_range_fix", Boolean.TRUE);
         OVERRIDES.put("profile_left_align", one);
         OVERRIDES.put("profile_left_align_ab_group", Integer.valueOf(11));
+
+        // TikTok new emojis (comments, DM, reposts, stories)
+        OVERRIDES.put("tt_cmt_new_emoji", one);
+        OVERRIDES.put("tt_im_new_emoji", one);
+        OVERRIDES.put("tt_repost_new_emoji", one);
+        OVERRIDES.put("im_story_use_new_emoji", Boolean.TRUE);
+        OVERRIDES.put("tt_im_big_emoji_static_inset", one);
+        OVERRIDES.put("tt_quick_comment_emoji_extension", one);
+        OVERRIDES.put("reverse_comment_exposed_emoji", zero);
+        OVERRIDES.put("comment_input_hide_emoji_bar", zero);
 
         // Feed UX & camera tools
         OVERRIDES.put("fyp_auto_scroll", one);

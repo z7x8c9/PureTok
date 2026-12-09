@@ -7,10 +7,12 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -31,7 +33,7 @@ import app.puretok.core.PureConfig;
 import app.puretok.core.Updater;
 
 /**
- * Native PureTok settings & DEX plugin manager opened from TikTok's Settings screen.
+ * PureTok settings screen styled directly after TikTok's native Settings & Privacy UI.
  */
 public final class PureSettingsActivity extends Activity {
 
@@ -49,13 +51,12 @@ public final class PureSettingsActivity extends Activity {
                 == Configuration.UI_MODE_NIGHT_YES;
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(night ? 0xFF0E0F10 : 0xFFF5F5F7);
+        scroll.setBackgroundColor(bgScreen());
         scroll.setFitsSystemWindows(true);
 
         rootList = new LinearLayout(this);
         rootList.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        rootList.setPadding(pad, dp(14), pad, dp(28));
+        rootList.setPadding(dp(16), dp(8), dp(16), dp(32));
         scroll.addView(rootList, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
@@ -65,105 +66,91 @@ public final class PureSettingsActivity extends Activity {
     private void render() {
         rootList.removeAllViews();
 
-        // Header
-        LinearLayout hdr = new LinearLayout(this);
-        hdr.setOrientation(LinearLayout.HORIZONTAL);
-        hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setPadding(0, dp(4), 0, dp(14));
+        // Top bar with back arrow (matches TikTok settings header)
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(0, dp(4), 0, dp(10));
 
         TextView back = new TextView(this);
         back.setText("←");
         back.setTextSize(22);
         back.setTextColor(textPrimary());
-        back.setPadding(0, 0, dp(14), 0);
+        back.setPadding(0, dp(4), dp(16), dp(4));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
-        hdr.addView(back);
+        topBar.addView(back);
+        rootList.addView(topBar);
 
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
         title.setText("PureTok");
-        title.setTextSize(20);
+        title.setTextSize(28);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setTextColor(textPrimary());
-        titleBox.addView(title);
+        title.setPadding(dp(2), 0, 0, dp(12));
+        rootList.addView(title);
 
-        TextView ver = new TextView(this);
-        ver.setText("v" + BuildInfo.VERSION_NAME + " • База " + BuildInfo.BASE_TIKTOK + " • GPL-3.0");
-        ver.setTextSize(12);
-        ver.setTextColor(0xFF10B981);
-        titleBox.addView(ver);
-
-        hdr.addView(titleBox);
-        rootList.addView(hdr);
-
-        // 1. Privacy & Telemetry
+        // 1. Privacy & Sensors
         addSection("Приватность и датчики");
         LinearLayout privCard = addCard();
-        addToggle(privCard, "Вырезать телеметрию",
-                "Глушит AppLog, BDTracker, AppsFlyer и SDKMonitor",
+        addToggle(privCard, "Блокировка телеметрии",
+                "Отключает AppLog, AppsFlyer и SDKMonitor",
                 PureConfig.KEY_TELEMETRY, PureConfig.isTelemetryBlocked());
-        addToggle(privCard, "Блокировать датчики (акселерометр)",
-                "Запрещает чтение акселерометра, гироскопа, магнитометра и шагомера",
+        addToggle(privCard, "Блокировка датчиков",
+                "Закрывает доступ к акселерометру, гироскопу и магнитометру",
                 PureConfig.KEY_SENSORS, PureConfig.isSensorsBlocked());
-        addToggle(privCard, "Разрешать датчики в камере",
-                "Оставляет сенсоры только для экранов съёмки и AR-масок",
+        addToggle(privCard, "Датчики только в камере",
+                "Разрешает сенсоры на экранах съёмки",
                 PureConfig.KEY_SENSORS_CAMERA, PureConfig.isSensorsAllowedInCamera());
 
-        // 2. Power efficiency
-        addSection("Энергоэффективность");
+        // 2. Power
+        addSection("Питание");
         LinearLayout powerCard = addCard();
-        addToggle(powerCard, "Энергосберегающий режим",
-                "Ограничивает WakeLock, фоновые задачи и агрессивный префетч",
+        addToggle(powerCard, "Экономия заряда",
+                "Ограничивает WakeLock, фоновые задачи и префетч",
                 PureConfig.KEY_POWER_SAVER, PureConfig.isPowerSaver());
 
-        // 3. Region spoofing
-        addSection("Регион (имитация SIM/сети)");
+        // 3. Region
+        addSection("Регион");
         LinearLayout regCard = addCard();
-        addToggle(regCard, "Подменять регион",
-                "Перехватывает TelephonyManager/SubscriptionManager без смены языка",
+        addToggle(regCard, "Подмена региона",
+                "Меняет SIM и оператора без смены языка",
                 PureConfig.KEY_REGION_ON, PureConfig.isRegionSpoof());
-        addRow(regCard, "Выбранная страна: " + PureConfig.regionIso().toUpperCase(),
-                PureConfig.regionCarrier() + " (" + PureConfig.regionMccMnc() + ")",
+        addRow(regCard, "Страна",
+                PureConfig.regionIso().toUpperCase() + " (" + PureConfig.regionCarrier() + ")",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { showRegionPicker(); }
                 });
 
-        // 4. Unlocked features & Feed
+        // 4. Features
         addSection("Функции и лента");
         LinearLayout featCard = addCard();
-        addToggle(featCard, "Разблокировать скрытые функции",
-                "Опросы в комментариях, голосовые, баннеры профиля, мультифото, PiP",
+        addToggle(featCard, "Скрытые функции",
+                "Опросы, голосовые, баннеры, новые эмодзи и PiP",
                 PureConfig.KEY_UNLOCK_FEATURES, PureConfig.isUnlockFeatures());
-        addToggle(featCard, "Результаты опросов без голосования",
-                "Показывать статистику опросов в комментариях сразу",
+        addToggle(featCard, "Результаты опросов сразу",
+                "Показывает проценты в комментариях без голосования",
                 PureConfig.KEY_POLL_PEEK, PureConfig.isPollPeek());
-        addToggle(featCard, "Убрать рекламу в ленте и сплеш",
-                "Фильтрует рекламные Aweme и отключает сплеш-эксперименты",
+        addToggle(featCard, "Скрыть рекламу",
+                "Убирает рекламные ролики из ленты и сплеш",
                 PureConfig.KEY_REMOVE_ADS, PureConfig.isRemoveAds());
-        addToggle(featCard, "Скачивание видео без водяного знака",
-                "Подменяет download URL на версию без логотипа",
+        addToggle(featCard, "Скачивание без водяного знака",
+                null,
                 PureConfig.KEY_NO_WATERMARK, PureConfig.isNoWatermark());
 
-        // 5. DEX Plugins
-        addSection("DEX-плагины");
+        // 5. Plugins
+        addSection("Плагины");
         LinearLayout plugCard = addCard();
-        addRow(plugCard, "Установить плагин (.ptp / .zip)",
-                "ZIP с manifest.json и classes.dex — без Android Studio",
+        addRow(plugCard, "Установить плагин",
+                ".ptp или .zip",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openPluginPicker(); }
                 });
 
         List<PluginManager.PluginInfo> plugins = PluginManager.list();
-        if (plugins.isEmpty()) {
-            addInfoRow(plugCard, "Нет установленных плагинов",
-                    "Установите .ptp пакет или создайте свой по ИИ-скиллу");
-        } else {
-            for (final PluginManager.PluginInfo p : plugins) {
-                addPluginRow(plugCard, p);
-            }
+        for (final PluginManager.PluginInfo p : plugins) {
+            addPluginRow(plugCard, p);
         }
 
         List<PluginManager.SettingsAction> actions = PluginManager.actions();
@@ -171,8 +158,8 @@ public final class PureSettingsActivity extends Activity {
             addSection("Действия плагинов");
             LinearLayout actCard = addCard();
             for (final PluginManager.SettingsAction act : actions) {
-                addRow(actCard, act.title + " (" + act.pluginName + ")",
-                        act.subtitle == null ? "" : act.subtitle,
+                addRow(actCard, act.title,
+                        act.pluginName + (act.subtitle == null || act.subtitle.isEmpty() ? "" : ": " + act.subtitle),
                         new View.OnClickListener() {
                             @Override public void onClick(View v) {
                                 try {
@@ -185,23 +172,23 @@ public final class PureSettingsActivity extends Activity {
             }
         }
 
-        // 6. Updates (only on app entry or manual check, zero background services)
+        // 6. Updates
         addSection("Обновления");
         LinearLayout updCard = addCard();
-        addToggle(updCard, "Проверять при входе в приложение",
-                "Один запрос при открытии, без фоновых служб и таймеров",
+        addToggle(updCard, "Проверять при запуске",
+                "Один запрос при входе, без фоновой службы",
                 PureConfig.KEY_AUTO_UPDATE, PureConfig.isAutoUpdateOnLaunch());
-        addRow(updCard, "Проверить обновления",
-                "Текущая версия: " + BuildInfo.VERSION_NAME + " (GitHub Releases)",
+        addRow(updCard, "Проверить сейчас",
+                "Версия " + BuildInfo.VERSION_NAME + " (TikTok " + BuildInfo.BASE_TIKTOK + ")",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { Updater.checkManual(PureSettingsActivity.this); }
                 });
 
         // 7. Diagnostics
-        addSection("Диагностика");
+        addSection("Журнал");
         LinearLayout diagCard = addCard();
-        addRow(diagCard, "Журнал PureTok",
-                "Посмотреть или скопировать диагностику в буфер",
+        addRow(diagCard, "Открыть лог PureTok",
+                null,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { showDiaryDialog(); }
                 });
@@ -211,17 +198,17 @@ public final class PureSettingsActivity extends Activity {
         final String[][] list = PureConfig.REGIONS;
         String[] labels = new String[list.length];
         for (int i = 0; i < list.length; i++) {
-            labels[i] = list[i][3] + " (" + list[i][0] + " / " + list[i][2] + ")";
+            labels[i] = list[i][3] + " (" + list[i][0] + ")";
         }
         new AlertDialog.Builder(this)
-                .setTitle("Выберите регион")
+                .setTitle("Регион")
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         PureConfig.setRegion(list[which][0], list[which][1], list[which][2]);
                         render();
                         Toast.makeText(PureSettingsActivity.this,
-                                "Регион: " + list[which][3] + " (перезапустите для обновления ленты)",
+                                "Выбрано: " + list[which][3] + ". Перезапустите приложение.",
                                 Toast.LENGTH_SHORT).show();
                     }
                 })
@@ -232,8 +219,8 @@ public final class PureSettingsActivity extends Activity {
     private void showDiaryDialog() {
         final String dump = Diary.dump();
         new AlertDialog.Builder(this)
-                .setTitle("Журнал PureTok")
-                .setMessage(dump.isEmpty() ? "Записей пока нет" : dump)
+                .setTitle("Лог PureTok")
+                .setMessage(dump.isEmpty() ? "Записей нет" : dump)
                 .setPositiveButton("Копировать", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -261,28 +248,29 @@ public final class PureSettingsActivity extends Activity {
             if (uri != null) {
                 try {
                     PluginManager.PluginInfo p = PluginManager.installFromUri(this, uri);
-                    Toast.makeText(this, "Установлен: " + p.name + " (включите тумблер)", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Установлен: " + p.name, Toast.LENGTH_SHORT).show();
                     render();
                 } catch (Throwable e) {
                     Diary.log("Plugins", "Install failed: " + e);
-                    Toast.makeText(this, "Ошибка установки: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
         }
     }
 
-    // ---- UI Helpers ----
+    // ---- TikTok-matching theme tokens & layout helpers ----
 
     private int dp(int v) { return (int) (v * density + 0.5f); }
-    private int textPrimary() { return night ? Color.WHITE : 0xFF161823; }
-    private int textSecondary() { return night ? 0xFFA0A0A8 : 0xFF6B7280; }
+    private int bgScreen() { return night ? 0xFF000000 : 0xFFF5F5F5; }
+    private int bgCard() { return night ? 0xFF161618 : Color.WHITE; }
+    private int textPrimary() { return night ? 0xFFF5F5F7 : 0xFF161823; }
+    private int textSecondary() { return night ? 0xFF8E8E93 : 0xFF73757C; }
 
     private void addSection(String title) {
         TextView tv = new TextView(this);
         tv.setText(title);
         tv.setTextSize(13);
-        tv.setTypeface(null, android.graphics.Typeface.BOLD);
-        tv.setTextColor(0xFF10B981);
+        tv.setTextColor(textSecondary());
         tv.setPadding(dp(4), dp(14), dp(4), dp(6));
         rootList.addView(tv);
     }
@@ -292,20 +280,35 @@ public final class PureSettingsActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
-        bg.setColor(night ? 0xFF1A1B1E : Color.WHITE);
+        bg.setColor(bgCard());
         card.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rootList.addView(card, lp);
+        card.setPadding(0, dp(4), 0, dp(4));
+        rootList.addView(card, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return card;
+    }
+
+    private void styleSwitch(Switch sw) {
+        if (Build.VERSION.SDK_INT >= 23) {
+            int[][] states = new int[][]{
+                    new int[]{android.R.attr.state_checked},
+                    new int[]{-android.R.attr.state_checked}
+            };
+            int[] tracks = new int[]{
+                    0xFFFE2C55,
+                    night ? 0xFF3A3A3C : 0xFFD1D5DB
+            };
+            sw.setTrackTintList(new ColorStateList(states, tracks));
+            sw.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        }
     }
 
     private void addToggle(LinearLayout parent, String title, String sub, final String prefKey, boolean initial) {
         LinearLayout row = makeRow(parent);
-        LinearLayout texts = makeTextCol(row, title, sub);
-        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(makeTextCol(title, sub), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Switch sw = new Switch(this);
         sw.setChecked(initial);
+        styleSwitch(sw);
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -317,14 +320,13 @@ public final class PureSettingsActivity extends Activity {
 
     private void addPluginRow(LinearLayout parent, final PluginManager.PluginInfo p) {
         LinearLayout row = makeRow(parent);
-        String sub = "v" + p.version + " • " + p.author
-                + (p.description.isEmpty() ? "" : "\n" + p.description)
-                + (p.error == null ? "" : "\nОшибка: " + p.error);
-        LinearLayout texts = makeTextCol(row, p.name, sub);
-        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String sub = "v" + p.version + ", " + p.author
+                + (p.error == null ? "" : " (ошибка: " + p.error + ")");
+        row.addView(makeTextCol(p.name, sub), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Switch sw = new Switch(this);
         sw.setChecked(p.enabled);
+        styleSwitch(sw);
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -352,39 +354,35 @@ public final class PureSettingsActivity extends Activity {
         });
     }
 
-    private void addRow(LinearLayout parent, String title, String sub, View.OnClickListener click) {
+    private void addRow(LinearLayout parent, String title, String value, View.OnClickListener click) {
         LinearLayout row = makeRow(parent);
-        LinearLayout texts = makeTextCol(row, title, sub);
-        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(makeTextCol(title, null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (value != null && !value.isEmpty()) {
+            TextView v = new TextView(this);
+            v.setText(value);
+            v.setTextSize(14);
+            v.setTextColor(textSecondary());
+            v.setPadding(0, 0, dp(8), 0);
+            row.addView(v);
+        }
         TextView arrow = new TextView(this);
         arrow.setText("›");
-        arrow.setTextSize(20);
+        arrow.setTextSize(19);
         arrow.setTextColor(textSecondary());
         row.addView(arrow);
         row.setOnClickListener(click);
     }
 
-    private void addInfoRow(LinearLayout parent, String title, String sub) {
-        LinearLayout row = makeRow(parent);
-        row.addView(makeTextCol(row, title, sub),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-
     private LinearLayout makeRow(LinearLayout parent) {
-        if (parent.getChildCount() > 0) {
-            View div = new View(this);
-            div.setBackgroundColor(night ? 0xFF2A2C30 : 0xFFEEEEF0);
-            parent.addView(div, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        }
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
         parent.addView(row);
         return row;
     }
 
-    private LinearLayout makeTextCol(LinearLayout row, String title, String sub) {
+    private LinearLayout makeTextCol(String title, String sub) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(0, 0, dp(10), 0);
@@ -398,6 +396,7 @@ public final class PureSettingsActivity extends Activity {
             s.setText(sub);
             s.setTextSize(12);
             s.setTextColor(textSecondary());
+            s.setPadding(0, dp(2), 0, 0);
             col.addView(s);
         }
         return col;

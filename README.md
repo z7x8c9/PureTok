@@ -83,4 +83,4 @@ python -m unittest discover -s tests -v
 
 ## Лицензия
 
-Проект распространяется под лицензией **GNU General Public License v3.0** — см. [LICENSE](LICENSE). Оригинальный APK TikTok в репозиторий не включён и принадлежит его правообладателям.
+Проект распространяется под лицензией **GNU General Public License v3.0** ([LICENSE](LICENSE)). Оригинальный APK TikTok в репозиторий не включён и принадлежит его правообладателям.
