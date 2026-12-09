@@ -1,87 +1,80 @@
 <div align="center">
 
-<img src="assets/puretok-icon.png" alt="PureTok" width="128" />
+<img src="assets/puretok-icon.png" alt="PureTok" width="112" />
 
 # PureTok
 
-**Энергоэффективный, приватный мод TikTok без телеметрии, с оригинальным дизайном, сменой региона и DEX-плагинами.**
+Энергоэффективный и приватный мод TikTok (`48.1.3`) с оригинальным интерфейсом, блокировкой телеметрии, сменой региона и DEX-плагинами.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-10B981?style=flat-square)](LICENSE)
-[![Base TikTok](https://img.shields.io/badge/TikTok-48.1.3-0B1412?style=flat-square)](version.json)
+[![TikTok Base](https://img.shields.io/badge/TikTok-48.1.3-0B1412?style=flat-square)](version.json)
 [![CI](https://img.shields.io/github/actions/workflow/status/z7x8c9/PureTok/ci.yml?label=CI&style=flat-square)](https://github.com/z7x8c9/PureTok/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/z7x8c9/PureTok?color=10B981&style=flat-square)](https://github.com/z7x8c9/PureTok/releases)
 
+[Возможности](#возможности) • [Установка](#установка) • [Локальная сборка](#локальная-сборка) • [DEX-плагины](#dex-плагины) • [Документация](#документация)
+
 </div>
 
----
+PureTok патчит универсальный APK `com.zhiliaoapp.musically` на уровне DEX и манифеста без полной декомпиляции ресурсов, сохраняя оригинальный интерфейс TikTok, собственную иконку с нотой и нативный экран настроек **PureTok** внутри **Настройки и конфиденциальность**.
 
-PureTok сохраняет пакет `com.zhiliaoapp.musically` и оригинальный интерфейс TikTok, добавляя только собственное имя, изумрудно-тёмную иконку с нотой и отдельное меню настроек внутри стандартного экрана настроек приложения.
-
-> Перед первой установкой удалите официальный TikTok (подписи APK отличаются). Вход через Google работает через встроенный веб-fallback (AppAuth).
+> [!IMPORTANT]
+> Перед первой установкой удалите официальный TikTok, так как подписи APK отличаются. Вход через Google использует встроенный веб-фоллбек AppAuth.
 
 ## Возможности
 
-- **Вырезана телеметрия (`TelemetryGuard` и `NetGuard`):** глушение вызовов `AppLog`, `BDTracker AppLog`, `AppsFlyerLib`, `SDKMonitorUtils`; в манифесте отключены аналитические и push-компоненты (`AppsFlyer`, `HotsoonReceiver`, `FirebaseInitProvider`, `applog.collector.Collector`, `apm6`); на уровне `URL.openConnection` и Retrofit `SsHttpCall` блокируются хосты аналитики (`log*`, `mon*`, `mcs*`, `analytics*`, `slardar`, `app-measurement.com`, `appsflyersdk.com`, `sentry.io`).
-- **Блокировка датчиков (`SensorGuard`):** перехват `SensorManager` блокирует чтение **акселерометра**, гироскопа, магнитометра, вектора вращения и шагомера (с отдельной опцией разрешения только в камере и AR-масках).
-- **Энергоэффективность (`PowerGuard` и графика):** ограничение времени `WakeLock`, подавление фоновых аналитических `JobScheduler`-задач, отключение лишних префетч-экспериментов, опция принудительного декодирования `H.264` вместо `ByteVC1`, снижение FPS у Lottie и тяжёлых анимаций, отсутствие фоновых служб самого мода.
-- **Смена (имитация) региона (`RegionGuard`):** подмена `TelephonyManager` и `SubscriptionManager` (14 стран на выбор и хуки для плагинов) без смены языка интерфейса.
-- **Разблокированные функции (`FlagsGuard`, `FeedGuard` и `ShareGuard`):**
-  - опросы в комментариях (`comment_poll_consumer_config`, `comment_poll_publish_config`) и просмотр результатов без голосования (`PollCell`);
-  - голосовые комментарии (`audio_comment_publish`), стикеры и мультифото в комментариях, новые эмодзи TikTok;
-  - баннеры и расширенный профиль (`profile_header_revamp`, `profile_bg_in_allow_list`, `profile_bg_enable_consumption_group`);
-  - чистые ссылки без UTM и трекинга, скачивание видео без водяного знака, панель **Только аудио** и **Статистика** (точные просмотры, лайки, комментарии, кодек, битрейт и FPS) в меню «Поделиться»;
-  - скрытие рекламы, LIVE, товаров/Shop, фильтр по стоп-словам, автоперевод комментариев, снятие лимита хештегов, автоскролл ленты, PiP;
-  - экспорт и импорт настроек PureTok в JSON.
-- **Система DEX-плагинов (`.ptp`):** пользователи могут писать собственные расширения на Java без Android Studio и подключать их из настроек PureTok.
-- **Обновления без фона:** автопроверка выполняется **только один раз при входе в приложение** (отключаемо) или вручную по кнопке в настройках через GitHub Releases.
+| Модуль | Что делает |
+|---|---|
+| **Телеметрия и сеть** (`TelemetryGuard`, `NetGuard`) | Отключает `AppLog`, `BDTracker`, `AppsFlyerLib`, `SDKMonitorUtils` и сервисы аналитики в манифесте; блокирует домены `log*`, `mon*`, `monitor*`, `mcs*`, `analytics*`, `slardar`, `app-measurement.com`, `appsflyersdk.com`, `sentry.io`, `adjust.com`, `branch.io` в `URL.openConnection` и Retrofit `SsHttpCall`. |
+| **Датчики** (`SensorGuard`) | Перехватывает `SensorManager` и блокирует доступ к акселерометру, гироскопу, магнитометру, вектору вращения и шагомеру (с отдельной опцией разрешения только в камере). |
+| **Питание и рендеринг** (`PowerGuard`, `FlagsGuard`) | Ограничивает `WakeLock` до 3 минут, глушит фоновые аналитические задачи `JobScheduler`, добавляет принудительный кодек `H.264` вместо `ByteVC1` и снижение FPS у `Lottie`/анимаций ленты. Без фоновых служб мода. |
+| **Регион** (`RegionGuard`) | Имитирует SIM-карту и оператора (`TelephonyManager`, `SubscriptionManager`, 14 пресетов и хук для плагинов) без смены языка интерфейса. |
+| **Функции и профиль** (`FlagsGuard`) | Открывает опросы в комментариях (включая просмотр процентов до голосования), голосовые комментарии, стикеры, мультифото, новые эмодзи TikTok, автоскролл, PiP и расширенный профиль с баннером. |
+| **Лента и загрузка** (`FeedGuard`, `ShareGuard`) | Убирает рекламу, LIVE-трансляции, товары/Shop и посты по стоп-словам; скачивает видео без водяного знака; чистит трекинг-параметры из ссылок и добавляет панель **Чистая ссылка**, **Только аудио** и **Статистика** (точные счётчики, кодек, битрейт, FPS). |
+| **Обновления** (`Updater`) | Проверяет GitHub Releases один раз при входе в приложение (можно выключить) или вручную из настроек. |
 
-## Навигация по документации
+## Установка
 
-- [Архитектура патчера и хуков](docs/architecture.md)
-- [Руководство по DEX-плагинам (`.ptp`)](docs/plugins.md)
-- [ИИ-скилл для генерации плагинов (`SKILL.md`)](skills/puretok-plugin/SKILL.md)
-- [Система обновлений и настройка GitHub Actions](docs/updates.md)
+1. Скачайте актуальный APK со страницы [Releases](https://github.com/z7x8c9/PureTok/releases).
+2. Удалите официальный клиент TikTok при первой установке.
+3. Установите `PureTok-48.1.3.apk` и откройте **Профиль → Меню → Настройки и конфиденциальность → PureTok**.
 
 ## Локальная сборка
 
-Требования: **Python 3.10+**, **JDK 17/21**, **Android SDK** (`platforms/android-34+`, `build-tools`), пакет **Pillow** и универсальный APK TikTok `48.1.3` (`arm64-v8a`, `nodpi`).
+Требования:
+
+- Python 3.10+ и пакет `Pillow`
+- JDK 17 или 21
+- Android SDK (`platforms/android-34+`, `build-tools`)
+- Универсальный APK TikTok `48.1.3` (`arm64-v8a`, `nodpi`)
 
 ```bash
 pip install Pillow
 python -u -m patcher.build path/to/tiktok-48-1-3.apk -o build/PureTok-48.1.3.apk
 ```
 
-При первом запуске патчер автоматически скачает `apktool-cli-3.0.3.jar` в `tools/`.
+При первом запуске `patcher/toolchain.py` автоматически скачает `apktool-cli-3.0.3.jar` в каталог `tools/`. Доступны флаги `-j <workers>`, `--no-cache`, `--version` и параметры подписи `--keystore`, `--ks-pass`, `--ks-alias`, `--key-pass`.
 
-## Сборка DEX-плагина
-
-```bash
-python -m patcher.plugin examples/hello-puretok
-```
-
-Результат: `examples/hello-puretok/puretok.hello.ptp` (устанавливается через **Настройки и конфиденциальность → PureTok → Установить плагин**).
-
-## Проверка тестами
+### Запуск тестов
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Структура репозитория
+## DEX-плагины
 
-```text
-├── .github/workflows/   # CI-тесты и сборка релизов
-├── assets/              # Логотип для README
-├── docs/                # Документация архитектуры, плагинов и обновлений
-├── examples/            # Пример DEX-плагина (hello-puretok)
-├── patcher/             # Python + dexlib2/smali патчер APK и сборщик .ptp
-├── runtime/             # Java-ядро PureTok (Guards, Updater, PluginManager, UI)
-├── sdk/                 # Публичный PurePlugin SDK
-├── skills/              # ИИ-скилл для создания плагинов PureTok
-├── tests/               # Юнит-тесты патчера и сборщика плагинов
-└── version.json         # Метаданные текущей версии PureTok
+PureTok загружает пользовательские плагины `.ptp` через `DexClassLoader` без пересборки APK и без root.
+
+```bash
+python -m patcher.plugin examples/hello-puretok
 ```
 
-## Лицензия
+Собранный файл `examples/hello-puretok/puretok.hello.ptp` подключается в **PureTok → Плагины → Установить плагин**. Настройки мода можно экспортировать и импортировать в JSON.
 
-Проект распространяется под лицензией **GNU General Public License v3.0** ([LICENSE](LICENSE)). Оригинальный APK TikTok в репозиторий не включён и принадлежит его правообладателям.
+> [!TIP]
+> Для генерации новых плагинов с помощью ИИ-агента используйте скилл [`skills/puretok-plugin/SKILL.md`](skills/puretok-plugin/SKILL.md).
+
+## Документация
+
+- [Архитектура патчера и перехватов](docs/architecture.md)
+- [Разработка DEX-плагинов (`.ptp`)](docs/plugins.md)
+- [Система обновлений и сборка через GitHub Actions](docs/updates.md)

@@ -1,14 +1,13 @@
-# Плагины PureTok (`.ptp`)
+# DEX-плагины PureTok (`.ptp`)
 
-PureTok загружает пользовательские DEX-плагины динамически через `DexClassLoader` (без root, Xposed и пересборки APK).
+PureTok загружает пользовательские плагины на Java через `DexClassLoader` без root, Xposed и пересборки APK.
 
-## Безопасность
-
-Плагин работает внутри процесса `com.zhiliaoapp.musically` с теми же правами, что и само приложение. Песочницы нет: устанавливайте только плагины, исходный код которых вы проверили сами. Если плагин выбрасывает исключение в любом хуке, `PluginManager` перехватывает ошибку, записывает её в **Журнал PureTok** и отключает сбойный плагин до перезапуска.
+> [!WARNING]
+> Плагин выполняется внутри процесса `com.zhiliaoapp.musically` без изоляции песочницей. Устанавливайте только плагины, код которых вы проверили сами. Если плагин выбрасывает исключение в одном из хуков, `PluginManager` перехватывает ошибку, записывает её в **Лог PureTok** и отключает сбойный плагин до перезапуска.
 
 ## Формат пакета `.ptp`
 
-Обычный ZIP-архив с расширением `.ptp` (или `.zip`), содержащий в корне:
+Пакет представляет собой ZIP-архив с расширением `.ptp` или `.zip` без вложенных подкаталогов:
 
 ```text
 my.plugin.ptp
@@ -17,7 +16,7 @@ my.plugin.ptp
 └── icon.png        (опционально, <= 1 МБ)
 ```
 
-Вложенные пути (`subdir/...`) и лишние файлы при установке отклоняются.
+Вложенные пути (`subdir/...`) и посторонние файлы при установке отклоняются.
 
 ### Пример `manifest.json`
 
@@ -33,20 +32,23 @@ my.plugin.ptp
 }
 ```
 
-## API (`PurePlugin` и `PluginContext`)
+## SDK API (`PurePlugin` и `PluginContext`)
 
-Плагин наследует `app.puretok.plugin.PurePlugin` и переопределяет нужные хуки:
+Точка входа должна наследоваться от [`PurePlugin`](../sdk/src/app/puretok/plugin/PurePlugin.java) и иметь публичный конструктор без аргументов.
 
-- `onStart(Context)` — вызывается при старте процесса (до `Application.onCreate`)
-- `onStop()` — вызывается при выключении плагина в настройках
-- `onActivityCreated(Activity)`, `onActivityResumed(Activity)`, `onActivityPaused(Activity)`, `onScreen(Activity, String className)`
-- `onRegion(String key, String value)` — фильтр значений региона (`sim_country`, `network_country`, `sim_operator`, `network_operator`, `sim_operator_name`, `network_operator_name`)
-- `onSensorRequest(int sensorType, String method)` — верните `false`, чтобы заблокировать обращение к датчику
-- `onTelemetryEvent(String source, String eventName)` — верните `false`, чтобы подавить событие
-- `onExperiment(String key, Object currentValue)` — переопределение AB-флага (`null` = оставить текущее значение)
-- `onFeed(List<?> items)` — фильтрация/обработка элементов `Aweme` до отрисовки ленты
+| Метод | Назначение |
+|---|---|
+| `onStart(Context)` | Вызывается из `PureProvider` при старте процесса (до `Application.onCreate()`). |
+| `onStop()` | Вызывается при отключении плагина пользователем. |
+| `onActivityCreated` / `Resumed` / `Paused` | Хуки жизненного цикла активностей TikTok. |
+| `onScreen(Activity, String className)` | Уведомление об открытии экрана по имени класса. |
+| `onRegion(String key, String value)` | Переопределение параметров региона (`sim_country`, `network_country`, `sim_operator`, `network_operator`, `sim_operator_name`, `network_operator_name`). |
+| `onSensorRequest(int sensorType, String method)` | Возврат `false` блокирует обращение к датчику. |
+| `onTelemetryEvent(String source, String eventName)` | Возврат `false` отменяет событие аналитики. |
+| `onExperiment(String key, Object currentValue)` | Переопределение AB-флага (`null` сохраняет стандартное значение). |
+| `onFeed(List<?> items)` | Фильтрация и обработка списка `Aweme` перед показом ленты. |
 
-Через `puretok()` (`PluginContext`) доступны: `context()`, `id()`, `folder()`, `prefs()`, `log()`, `toast()`, `showDialog()`, `addSettingsAction()`, `runBackground()`, `currentActivity()`.
+Через `puretok()` ([`PluginContext`](../sdk/src/app/puretok/plugin/PluginContext.java)) плагину доступны `context()`, `id()`, `folder()`, `prefs()`, `log()`, `toast()`, `showDialog()`, `addSettingsAction()`, `runBackground()` и `currentActivity()`.
 
 ## Сборка и установка
 
@@ -54,6 +56,7 @@ my.plugin.ptp
 python -m patcher.plugin examples/hello-puretok
 ```
 
-Собранный `.ptp` устанавливается через **Настройки и конфиденциальность → PureTok → Установить плагин (.ptp / .zip)**.
+Собранный `.ptp` устанавливается через **Настройки и конфиденциальность → PureTok → Установить плагин**.
 
-Для генерации плагинов с помощью ИИ-агентов используйте готовый скилл [`skills/puretok-plugin/SKILL.md`](../skills/puretok-plugin/SKILL.md).
+> [!TIP]
+> Для создания новых плагинов с помощью ИИ-агента используйте готовый скилл [`skills/puretok-plugin/SKILL.md`](../skills/puretok-plugin/SKILL.md).
