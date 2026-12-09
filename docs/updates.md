@@ -11,13 +11,15 @@
 
 ## Сборка релизов в GitHub Actions
 
-Проприетарный базовый APK TikTok в репозитории не хранится, поэтому workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) загружает его по ссылке на этапе сборки.
+Проприетарный базовый APK TikTok в основном репозитории не хранится, поэтому workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) загружает его перед сборкой из приватного репозитория-хранилища (`z7x8c9/puretok-base`) или по прямой ссылке.
 
 ### Секреты и переменные (`Settings → Secrets and variables → Actions`)
 
 | Имя | Обязательность | Назначение |
 |---|---|---|
-| `TIKTOK_APK_URL` | Для автосборки по тегу | Прямая ссылка на универсальный APK TikTok `48.1.3` (`arm64-v8a`, `nodpi`). При ручном запуске `workflow_dispatch` можно передать в поле `tiktok_apk_url`. |
+| `GH_APK_TOKEN` | Основной способ | Fine-grained PAT с правом `Contents: Read-only` к приватному репозиторию `z7x8c9/puretok-base` (тег `base-48.1.3`). |
+| `APK_BASE_REPO`, `APK_BASE_TAG` | Необязательно | Переопределение репозитория и тега базового APK (по умолчанию `z7x8c9/puretok-base` и `base-48.1.3`). |
+| `TIKTOK_APK_URL` | Альтернатива | Прямая ссылка на универсальный APK TikTok `48.1.3` (имеет приоритет над `GH_APK_TOKEN`; при ручном `workflow_dispatch` можно передать в поле `tiktok_apk_url`). |
 | `KEYSTORE_BASE64` | Рекомендуется | Base64-содержимое `.keystore` для единой подписи релизов. |
 | `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS` | С `KEYSTORE_BASE64` | Параметры хранилища и ключа подписи (по умолчанию `android` / `androiddebugkey`). |
 
@@ -31,7 +33,7 @@
 ### Публикация релиза
 
 - Через интерфейс GitHub: **Actions → Build & Release PureTok APK → Run workflow**, указав `version`, `tiktok_apk_url` (если секрет не задан) и `release_notes`.
-- По тегу `v*` (при настроенном `TIKTOK_APK_URL`; если секрет не задан, CI пропускает сборку на push тега, чтобы не ломать ручные релизы):
+- По тегу `v*` (при настроенном `GH_APK_TOKEN` или `TIKTOK_APK_URL`; если оба секрета не заданы, CI пропускает сборку на push тега, чтобы не ломать ручные релизы):
 
 ```bash
 git tag v1.0.1

@@ -52,6 +52,9 @@ jobs:
           INPUT_URL: ${{ github.event.inputs.tiktok_apk_url }}
           SECRET_URL: ${{ secrets.TIKTOK_APK_URL }}
           VAR_URL: ${{ vars.TIKTOK_APK_URL }}
+          GH_APK_TOKEN: ${{ secrets.GH_APK_TOKEN }}
+          VAR_BASE_REPO: ${{ vars.APK_BASE_REPO }}
+          VAR_BASE_TAG: ${{ vars.APK_BASE_TAG }}
         run: |
           if [ -n "$INPUT_VER" ]; then
             VER="$INPUT_VER"
@@ -61,17 +64,23 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
           APK_URL="${INPUT_URL:-${SECRET_URL:-$VAR_URL}}"
-          if [ -z "$APK_URL" ]; then
+          BASE_REPO="${VAR_BASE_REPO:-z7x8c9/puretok-base}"
+          BASE_TAG="${VAR_BASE_TAG:-base-48.1.3}"
+          if [ -n "$APK_URL" ]; then
+            curl -fL --retry 3 -o base_tiktok.apk "$APK_URL"
+          elif [ -n "$GH_APK_TOKEN" ]; then
+            GH_TOKEN="$GH_APK_TOKEN" gh release download "$BASE_TAG" \
+              --repo "$BASE_REPO" --pattern '*.apk' --output base_tiktok.apk
+          else
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              echo "::error::Missing base TikTok APK URL. Pass tiktok_apk_url input or set TIKTOK_APK_URL secret/variable."
+              echo "::error::Missing base TikTok APK. Set GH_APK_TOKEN (private repo) or pass tiktok_apk_url / TIKTOK_APK_URL."
               exit 1
             fi
-            echo "::notice::TIKTOK_APK_URL not configured; skipping CI release build for tag push."
+            echo "::notice::No base APK secret configured; skipping CI release build for tag push."
             echo "has_apk=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "has_apk=true" >> "$GITHUB_OUTPUT"
-          curl -fL --retry 3 -o base_tiktok.apk "$APK_URL"
           ls -lh base_tiktok.apk
 
       - name: Prepare signing keystore
