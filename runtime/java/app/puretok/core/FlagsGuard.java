@@ -37,27 +37,11 @@ public final class FlagsGuard {
         OVERRIDES.put("comment_auto_translation_display_button_under_dnt", one);
         OVERRIDES.put("tt_comment_auto_translation_v2", zero);
 
-        // Profile banners & layout variant 3 (left-aligned stats, right avatar on banner)
+        // Profile banners (keep stock header layout without overlapping left_align flags)
         OVERRIDES.put("profile_bg_in_allow_list", one);
         OVERRIDES.put("profile_bg_enable_consumption_group", Integer.valueOf(3));
         OVERRIDES.put("profile_bg_delete_enable", Boolean.TRUE);
         OVERRIDES.put("profile_bg_image_preview", Boolean.TRUE);
-        OVERRIDES.put("profile_bg_status_bar_immersive_fix", Boolean.TRUE);
-        OVERRIDES.put("profile_bg_translation_range_fix", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align", one);
-        OVERRIDES.put("profile_left_align_ab_group", Integer.valueOf(11));
-        OVERRIDES.put("profile_left_align_avatar_and_info_merge", one);
-        OVERRIDES.put("profile_left_align_avatar_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_avatar_at_right_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_right_avatar_nickname_opt_v2", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_right_avatar_large_font_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_right_avatar_nickname_wordbreak_opt", Boolean.TRUE);
-        OVERRIDES.put("enable_profile_left_align_second_line_two_lines_show", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_relation_info_font_size_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_small_avatar", zero);
-        OVERRIDES.put("profile_left_align_bio_style_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_cta_style_opt", Boolean.TRUE);
-        OVERRIDES.put("profile_left_align_advance_feature_style_opt", Boolean.TRUE);
 
         // TikTok new emojis (comments, DM, reposts, stories)
         OVERRIDES.put("tt_cmt_new_emoji", one);
@@ -75,7 +59,6 @@ public final class FlagsGuard {
         OVERRIDES.put("camera_teleprompter_mode", one);
         OVERRIDES.put("fyp_auto_scroll", one);
         OVERRIDES.put("enable_pip_feed", one);
-        OVERRIDES.put("feed_pip_show_condition_exp", Boolean.FALSE);
         OVERRIDES.put("long_press_speed_up_lock", one);
         OVERRIDES.put("circle_search_block", zero);
     }
@@ -96,8 +79,7 @@ public final class FlagsGuard {
                     || "splash_ad_enable".equals(key)
                     || "enable_live_splash".equals(key)
                     || "search_ad_refactor_enable".equals(key)
-                    || "search_enable_mix_adgap".equals(key)
-                    || "commerce_enable".equals(key)) {
+                    || "search_enable_mix_adgap".equals(key)) {
                 return Boolean.FALSE;
             }
         }
@@ -113,12 +95,6 @@ public final class FlagsGuard {
             if ("ug_incentive_preprefetch_fission_enable".equals(key)
                     || "preload_uninstall_opt".equals(key)) {
                 return Boolean.FALSE;
-            }
-            if ("milo_battery_get_opt_exp".equals(key)) {
-                return Integer.valueOf(1);
-            }
-            if ("playback_strategy_battery_notify".equals(key)) {
-                return Boolean.TRUE;
             }
         }
 
@@ -221,14 +197,17 @@ public final class FlagsGuard {
     private static Object buildConfig(Class<?> type, String[] fields, Object[] values) {
         try {
             Object obj = type.getDeclaredConstructor().newInstance();
+            int applied = 0;
             for (int i = 0; i < fields.length; i++) {
                 try {
                     Field f = type.getDeclaredField(fields[i]);
                     f.setAccessible(true);
                     f.set(obj, values[i]);
+                    applied++;
                 } catch (Throwable ignored) {}
             }
-            return obj;
+            // Do not override TikTok's default config with an unpopulated object when fields are obfuscated
+            return applied > 0 ? obj : null;
         } catch (Throwable error) {
             Diary.log("Flags", "buildConfig failed for " + type.getName() + ": " + error);
             return null;

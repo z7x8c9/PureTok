@@ -64,15 +64,25 @@ public final class FeedGuard {
 
         List out = items;
         if (dropAds || dropLive || dropShop || words.length > 0) {
-            ArrayList filtered = new ArrayList(items.size());
-            for (int i = 0; i < items.size(); i++) {
-                Object item = items.get(i);
-                if (item instanceof Aweme && shouldDrop((Aweme) item, dropAds, dropLive, dropShop, words)) {
-                    continue;
+            try {
+                // Filter in-place so TikTok's feed list mutations (addAll/clear/pagination) stay intact
+                for (int i = items.size() - 1; i >= 0; i--) {
+                    Object item = items.get(i);
+                    if (item instanceof Aweme && shouldDrop((Aweme) item, dropAds, dropLive, dropShop, words)) {
+                        items.remove(i);
+                    }
                 }
-                filtered.add(item);
+            } catch (UnsupportedOperationException unmod) {
+                ArrayList filtered = new ArrayList(items.size());
+                for (int i = 0; i < items.size(); i++) {
+                    Object item = items.get(i);
+                    if (item instanceof Aweme && shouldDrop((Aweme) item, dropAds, dropLive, dropShop, words)) {
+                        continue;
+                    }
+                    filtered.add(item);
+                }
+                out = filtered;
             }
-            out = filtered;
         }
         return PluginManager.dispatchFeed(out);
     }

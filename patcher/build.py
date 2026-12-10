@@ -17,10 +17,8 @@ ROOT = toolchain.ROOT
 DISABLE_COMPONENTS = (
     "com.appsflyer.",
     "com.ss.android.common.applog.HotsoonReceiver",
-    "com.google.firebase.provider.FirebaseInitProvider",
     "com.ss.android.push.DefaultReceiver",
     "com.ss.android.push.DefaultService",
-    "com.bytedance.applog.collector.Collector",
     "com.bytedance.apm6.",
 )
 

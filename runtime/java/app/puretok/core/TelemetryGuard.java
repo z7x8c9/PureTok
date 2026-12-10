@@ -36,12 +36,13 @@ public final class TelemetryGuard {
     }
 
     public static void oldAppLogFlush() {
-        if (PureConfig.isTelemetryBlocked()) return;
+        // Events are dropped in onEvent; allow flush so pending device_register completes
         com.ss.android.common.applog.AppLog.flush();
     }
 
     public static void oldAppLogActiveUser(Context ctx) {
-        if (PureConfig.isTelemetryBlocked()) return;
+        // Keep activeUser allowed so initial device_id/install_id registration succeeds;
+        // NetGuard still blocks /service/2/app_log telemetry batches.
         com.ss.android.common.applog.AppLog.activeUser(ctx);
     }
 
@@ -68,12 +69,10 @@ public final class TelemetryGuard {
     }
 
     public static void bdAppLogFlush() {
-        if (PureConfig.isTelemetryBlocked()) return;
         com.bytedance.applog.AppLog.flush();
     }
 
     public static void bdAppLogFlushAsync() {
-        if (PureConfig.isTelemetryBlocked()) return;
         com.bytedance.applog.AppLog.flushAsync();
     }
 

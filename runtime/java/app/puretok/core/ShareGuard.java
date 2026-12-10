@@ -20,6 +20,7 @@ import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -176,6 +177,26 @@ public final class ShareGuard {
         final HorizontalScrollView scroller = new HorizontalScrollView(activity);
         scroller.setTag(BAR_TAG);
         scroller.setHorizontalScrollBarEnabled(false);
+        final Runnable[] dismissTask = new Runnable[1];
+        if (Build.VERSION.SDK_INT >= 18) {
+            final boolean[] sawFocusLoss = new boolean[]{ !content.hasWindowFocus() };
+            final ViewTreeObserver.OnWindowFocusChangeListener[] focusRef =
+                    new ViewTreeObserver.OnWindowFocusChangeListener[1];
+            focusRef[0] = new ViewTreeObserver.OnWindowFocusChangeListener() {
+                @Override
+                public void onWindowFocusChanged(boolean hasFocus) {
+                    if (!hasFocus) {
+                        sawFocusLoss[0] = true;
+                    } else if (sawFocusLoss[0]) {
+                        MAIN.removeCallbacks(dismissTask[0]);
+                        ViewTreeObserver vto = scroller.getViewTreeObserver();
+                        if (vto.isAlive()) vto.removeOnWindowFocusChangeListener(this);
+                        dismissBar(content, scroller);
+                    }
+                }
+            };
+            scroller.getViewTreeObserver().addOnWindowFocusChangeListener(focusRef[0]);
+        }
 
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -227,12 +248,21 @@ public final class ShareGuard {
         flp.topMargin = statusBarHeight(activity) + (int) (12 * d);
         content.addView(scroller, flp);
 
-        MAIN.postDelayed(new Runnable() {
+        dismissTask[0] = new Runnable() {
             @Override
             public void run() {
                 dismissBar(content, scroller);
             }
-        }, 9000);
+        };
+        MAIN.postDelayed(dismissTask[0], 3500);
+    }
+
+    public static void dismissOnActivity(Activity activity) {
+        if (activity == null) return;
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+        View existing = content.findViewWithTag(BAR_TAG);
+        if (existing != null) content.removeView(existing);
     }
 
     private static void addBarChip(LinearLayout bar, Activity a, float d, boolean night,

@@ -17,9 +17,12 @@ import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+
+import java.lang.reflect.Method;
 
 import app.puretok.ui.PureSettingsActivity;
 
@@ -64,6 +67,7 @@ public final class PureProvider extends ContentProvider {
         @Override
         public void onActivityResumed(Activity activity) {
             PluginManager.setTopActivity(activity);
+            ShareGuard.dismissOnActivity(activity);
             String cls = activity.getClass().getName();
             String lower = cls.toLowerCase();
             boolean camera = lower.contains("record") || lower.contains("camera") || lower.contains("shoot");
@@ -77,6 +81,7 @@ public final class PureProvider extends ContentProvider {
 
         @Override
         public void onActivityPaused(Activity activity) {
+            ShareGuard.dismissOnActivity(activity);
             PluginManager.dispatchActivityPaused(activity);
         }
 
@@ -148,8 +153,81 @@ public final class PureProvider extends ContentProvider {
 
                 // Add as overlay child without touching TikTok's root ComposeView or scroll state
                 content.addView(btn, lp);
+                updateEntryVisibility(activity, content, btn);
+                content.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        updateEntryVisibility(activity, content, btn);
+                    }
+                });
             }
         });
+    }
+
+    private static void updateEntryVisibility(Activity activity, ViewGroup content, View btn) {
+        int vis = (hasRootSettingsTitle(content) || isComposeRootSettings(activity, content))
+                ? View.VISIBLE : View.GONE;
+        if (btn.getVisibility() != vis) {
+            btn.setVisibility(vis);
+        }
+    }
+
+    private static boolean hasRootSettingsTitle(View v) {
+        if (v instanceof TextView && !(ENTRY_TAG.equals(v.getTag()))) {
+            if (v.getVisibility() == View.VISIBLE && isRootTitleText(((TextView) v).getText())) {
+                return true;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (hasRootSettingsTitle(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Legacy XML screens expose the root title as a TextView; TikTok 48.1.3+ renders root
+     * Settings in ComposeView inside SettingContainerActivity (sub-pages open TikTokHostActivity).
+     */
+    private static boolean isComposeRootSettings(Activity activity, ViewGroup content) {
+        View compose = findComposeView(content);
+        if (compose == null) return false;
+        try {
+            Class<?> fmCls = Class.forName("androidx.fragment.app.FragmentManager");
+            Method findFrag = fmCls.getMethod("findFragment", View.class);
+            Object frag = findFrag.invoke(null, compose);
+            if (frag != null) {
+                Object tagObj = frag.getClass().getMethod("getTag").invoke(frag);
+                if (tagObj != null) {
+                    String tag = tagObj.toString();
+                    if (!tag.isEmpty() && !tag.endsWith("-ROOT")) return false;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return true;
+    }
+
+    private static View findComposeView(View v) {
+        if (v.getVisibility() != View.VISIBLE) return null;
+        if (v.getClass().getName().contains("ComposeView")) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View found = findComposeView(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isRootTitleText(CharSequence cs) {
+        if (cs == null) return false;
+        String s = cs.toString().trim();
+        return "Настройки и конфиденциальность".equals(s)
+                || "Settings and privacy".equals(s)
+                || "Параметры и конфиденциальность".equals(s);
     }
 
     @Override

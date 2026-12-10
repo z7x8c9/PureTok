@@ -62,7 +62,7 @@ public final class PureConfig {
     private static volatile boolean powerSaver = true;
     private static volatile boolean forceH264 = false;
     private static volatile boolean reduceAnimations = false;
-    private static volatile boolean regionSpoof = true;
+    private static volatile boolean regionSpoof = false;
     private static volatile String regionIso = "nl";
     private static volatile String regionMccMnc = "20408";
     private static volatile String regionCarrier = "KPN";
@@ -102,7 +102,7 @@ public final class PureConfig {
         powerSaver = p.getBoolean(KEY_POWER_SAVER, true);
         forceH264 = p.getBoolean(KEY_FORCE_H264, false);
         reduceAnimations = p.getBoolean(KEY_REDUCE_ANIMATIONS, false);
-        regionSpoof = p.getBoolean(KEY_REGION_ON, true);
+        regionSpoof = p.getBoolean(KEY_REGION_ON, false);
         regionIso = p.getString(KEY_REGION_ISO, "nl");
         regionMccMnc = p.getString(KEY_REGION_MCCMNC, "20408");
         regionCarrier = p.getString(KEY_REGION_CARRIER, "KPN");

@@ -1,5 +1,7 @@
 package app.puretok.core;
 
+import android.util.Log;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -18,7 +20,9 @@ public final class Diary {
 
     public static synchronized void log(String tag, String message) {
         String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
-        RING[head] = ts + " [" + tag + "] " + message;
+        String line = "[" + tag + "] " + message;
+        Log.i("PureTok", line);
+        RING[head] = ts + " " + line;
         head = (head + 1) % CAP;
         if (count < CAP) count++;
     }

@@ -93,6 +93,17 @@ public final class NetGuard {
 
         for (String root : BYTEDANCE_ROOTS) {
             if (h.equals(root) || h.endsWith("." + root)) {
+                String p = path == null ? "" : path.toLowerCase(Locale.ROOT);
+                // Keep device registration, dsign, app alert check, auth and feed endpoints working
+                if (p.startsWith("/service/2/device_register")
+                        || p.startsWith("/service/2/device_update")
+                        || p.startsWith("/service/2/dsign")
+                        || p.startsWith("/service/2/app_alert_check")
+                        || p.startsWith("/passport/")
+                        || p.startsWith("/aweme/")
+                        || p.startsWith("/tiktok/")) {
+                    return false;
+                }
                 String sub = h.equals(root) ? "" : h.substring(0, h.length() - root.length() - 1);
                 for (String prefix : BYTEDANCE_TELEMETRY_PREFIXES) {
                     if (sub.equals(prefix)
@@ -100,11 +111,8 @@ public final class NetGuard {
                         return true;
                     }
                 }
-                if (path != null) {
-                    String p = path.toLowerCase(Locale.ROOT);
-                    for (String bp : BLOCKED_PATHS) {
-                        if (p.startsWith(bp)) return true;
-                    }
+                for (String bp : BLOCKED_PATHS) {
+                    if (p.startsWith(bp)) return true;
                 }
                 break;
             }
@@ -121,17 +129,20 @@ public final class NetGuard {
 
     private static void checkUrl(String rawUrl) throws IOException {
         if (!isBlockedUrl(rawUrl)) return;
-        String host = hostOf(rawUrl);
-        if (LOGGED_HOSTS.size() < 48 && LOGGED_HOSTS.add(host)) {
-            Diary.log("Net", "Blocked host: " + host);
+        String desc = hostAndPathOf(rawUrl);
+        if (LOGGED_HOSTS.size() < 96 && LOGGED_HOSTS.add(desc)) {
+            Diary.log("Net", "Blocked: " + desc);
         }
-        throw new IOException("Blocked by PureTok: " + host);
+        throw new IOException("Blocked by PureTok: " + desc);
     }
 
-    private static String hostOf(String rawUrl) {
+    private static String hostAndPathOf(String rawUrl) {
         try {
-            String h = URI.create(rawUrl.trim()).getHost();
-            return h == null ? rawUrl : h;
+            URI u = URI.create(rawUrl.trim());
+            String h = u.getHost();
+            String p = u.getPath();
+            String full = (h == null ? rawUrl : h) + (p == null ? "" : p);
+            return full.length() > 120 ? full.substring(0, 120) : full;
         } catch (Throwable t) {
             return rawUrl;
         }
