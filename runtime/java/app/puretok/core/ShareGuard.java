@@ -233,6 +233,18 @@ public final class ShareGuard {
                 showStatsDialog(activity, aweme);
             }
         });
+        final String descText = aweme.getDesc();
+        if (descText != null && !descText.trim().isEmpty()) {
+            addBarChip(bar, activity, d, night, "Описание", true, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PureTok Caption", descText.trim()));
+                    Toast.makeText(activity, "Описание скопировано", Toast.LENGTH_SHORT).show();
+                    dismissBar(content, scroller);
+                }
+            });
+        }
         addBarChip(bar, activity, d, night, "×", true, new View.OnClickListener() {
             @Override
             public void onClick(View v) {

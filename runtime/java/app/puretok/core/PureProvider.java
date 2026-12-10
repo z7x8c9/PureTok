@@ -58,6 +58,7 @@ public final class PureProvider extends ContentProvider {
             PluginManager.setTopActivity(activity);
             PluginManager.dispatchActivityCreated(activity);
             if (SETTINGS_ACTIVITY.equals(activity.getClass().getName())) {
+                PureSettingsRow.resetDrawn();
                 attachSettingsEntry(activity);
             }
         }
@@ -165,7 +166,8 @@ public final class PureProvider extends ContentProvider {
     }
 
     private static void updateEntryVisibility(Activity activity, ViewGroup content, View btn) {
-        int vis = (hasRootSettingsTitle(content) || isComposeRootSettings(activity, content))
+        int vis = (!PureSettingsRow.isDrawn()
+                && (hasRootSettingsTitle(content) || isComposeRootSettings(activity, content)))
                 ? View.VISIBLE : View.GONE;
         if (btn.getVisibility() != vis) {
             btn.setVisibility(vis);

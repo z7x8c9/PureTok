@@ -8,13 +8,17 @@ import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21s;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc;
+import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.DexFile;
 import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.MethodImplementation;
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction;
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c;
@@ -22,11 +26,14 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction3rc;
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import com.android.tools.smali.dexlib2.iface.reference.Reference;
+import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef;
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod;
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c;
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc;
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference;
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference;
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference;
+import com.android.tools.smali.dexlib2.rewriter.ClassDefRewriter;
 import com.android.tools.smali.dexlib2.rewriter.DexRewriter;
 import com.android.tools.smali.dexlib2.rewriter.InstructionRewriter;
 import com.android.tools.smali.dexlib2.rewriter.MethodRewriter;
@@ -62,6 +69,8 @@ public final class FastDexRewriter {
     private static final String CLS_POLL_CELL = "Lcom/ss/android/ugc/aweme/commentv2/commentlist/powercell/PollCell;";
     private static final String CLS_SHARE_PKG = "Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;";
     private static final String CLS_SS_HTTP_CALL = "Lcom/bytedance/retrofit2/SsHttpCall;";
+    private static final String CLS_SETTINGS_ROW = "LX/1KY1;";
+    private static final String CLS_SETTINGS_GROUP = "LX/1KYH;";
 
     private static final ImmutableMethodReference REF_CHECK_BOOL = mref("Lapp/puretok/core/FlagsGuard;", "checkBool", "Ljava/lang/String;", "Ljava/lang/Boolean;");
     private static final ImmutableMethodReference REF_CHECK_INT = mref("Lapp/puretok/core/FlagsGuard;", "checkInt", "Ljava/lang/String;", "Ljava/lang/Integer;");
@@ -73,6 +82,12 @@ public final class FastDexRewriter {
     private static final ImmutableMethodReference REF_POLL_PEEK = mref("Lapp/puretok/core/FlagsGuard;", "pollOptionPeek", "Lcom/ss/android/ugc/aweme/comment/model/PollInfo;", "Ljava/lang/Integer;");
     private static final ImmutableMethodReference REF_SHARE_PKG = mref("Lapp/puretok/core/ShareGuard;", "onSharePackage", "Ljava/lang/Object;", "V");
     private static final ImmutableMethodReference REF_NET_RETROFIT = mref("Lapp/puretok/core/NetGuard;", "checkRetrofitCall", "Ljava/lang/Object;", "V");
+    private static final ImmutableMethodReference REF_SETTINGS_TITLE = mref("Lapp/puretok/core/PureSettingsRow;", "title", "", "Ljava/lang/String;");
+    private static final ImmutableMethodReference REF_SETTINGS_CLICK = mref("Lapp/puretok/core/PureSettingsRow;", "onClick", "Landroid/content/Context;", "Ljava/lang/Object;");
+    private static final ImmutableMethodReference REF_SETTINGS_AGAIN = mref("Lapp/puretok/core/PureSettingsRow;", "again", "Ljava/lang/Object;ZZI", "Ljava/lang/Object;");
+    private static final ImmutableMethodReference REF_SETTINGS_DRAW = mref("Lapp/puretok/core/PureSettingsRow;", "draw", "ZZLjava/lang/Object;Ljava/lang/Object;", "Z");
+    private static final ImmutableTypeReference TYPE_FN0 = new ImmutableTypeReference("Lkotlin/jvm/functions/Function0;");
+    private static final ImmutableTypeReference TYPE_FN2 = new ImmutableTypeReference("Lkotlin/jvm/functions/Function2;");
 
     private static final ImmutableMethodReference REF_UNWRAP_Z = mref("Ljava/lang/Boolean;", "booleanValue", "", "Z");
     private static final ImmutableMethodReference REF_UNWRAP_I = mref("Ljava/lang/Integer;", "intValue", "", "I");
@@ -359,6 +374,122 @@ public final class FastDexRewriter {
         return withImpl(m, mImpl);
     }
 
+    private static Method buildPureSettingsCellMethod(Method orig, int[] count) {
+        if (!"LIZ(LX/0pIb;ZZLX/009E;I)V".equals(methodSig(orig)) || orig.getImplementation() == null) {
+            return null;
+        }
+        MutableMethodImplementation mImpl = new MutableMethodImplementation(orig.getImplementation());
+        List<BuilderInstruction> insns = mImpl.getInstructions();
+        int titled = 0, clicked = 0, again = 0;
+
+        for (int i = 0; i < insns.size(); i++) {
+            BuilderInstruction insn = insns.get(i);
+            Opcode op = insn.getOpcode();
+            if (op == Opcode.INVOKE_STATIC && insn instanceof Instruction35c && insn instanceof ReferenceInstruction) {
+                Reference ref = ((ReferenceInstruction) insn).getReference();
+                if ("LX/01FE;->LIZIZ(ILX/009E;)Ljava/lang/String;".equals(ref.toString())) {
+                    int strIdReg = ((Instruction35c) insn).getRegisterC();
+                    if (i > 0 && insns.get(i - 1) instanceof OneRegisterInstruction
+                            && insns.get(i - 1).getOpcode() == Opcode.CONST
+                            && ((OneRegisterInstruction) insns.get(i - 1)).getRegisterA() == strIdReg) {
+                        mImpl.replaceInstruction(i - 1, new BuilderInstruction10x(Opcode.NOP));
+                    }
+                    mImpl.replaceInstruction(i, new BuilderInstruction35c(
+                            Opcode.INVOKE_STATIC, 0, 0, 0, 0, 0, 0, REF_SETTINGS_TITLE));
+                    titled++;
+                }
+            } else if (op == Opcode.INVOKE_DIRECT && insn instanceof Instruction35c && insn instanceof ReferenceInstruction) {
+                Reference ref = ((ReferenceInstruction) insn).getReference();
+                if ("Lkotlin/jvm/internal/AwS449S0200000_24_I1;-><init>(LX/0pIb;Landroid/content/Context;I)V".equals(ref.toString())) {
+                    Instruction35c i35 = (Instruction35c) insn;
+                    int dstReg = i35.getRegisterC();
+                    int ctxReg = i35.getRegisterE();
+                    for (int j = i - 1; j >= Math.max(0, i - 6); j--) {
+                        BuilderInstruction prev = insns.get(j);
+                        if (prev.getOpcode() == Opcode.NEW_INSTANCE
+                                && prev instanceof OneRegisterInstruction
+                                && ((OneRegisterInstruction) prev).getRegisterA() == dstReg) {
+                            mImpl.replaceInstruction(j, new BuilderInstruction10x(Opcode.NOP));
+                            break;
+                        }
+                    }
+                    mImpl.replaceInstruction(i, invokeStatic1(ctxReg, REF_SETTINGS_CLICK));
+                    mImpl.addInstruction(i + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, dstReg));
+                    mImpl.addInstruction(i + 2, new BuilderInstruction21c(Opcode.CHECK_CAST, dstReg, TYPE_FN0));
+                    i += 2;
+                    clicked++;
+                }
+            } else if (op == Opcode.INVOKE_DIRECT_RANGE && insn instanceof Instruction3rc && insn instanceof ReferenceInstruction) {
+                Reference ref = ((ReferenceInstruction) insn).getReference();
+                if ("Lkotlin/jvm/internal/AwS1S0121000_37_I1;-><init>(LX/0pIb;ZZII)V".equals(ref.toString())) {
+                    Instruction3rc i3r = (Instruction3rc) insn;
+                    int startReg = i3r.getStartRegister();
+                    int dstReg = startReg;
+                    for (int j = i - 1; j >= Math.max(0, i - 8); j--) {
+                        BuilderInstruction prev = insns.get(j);
+                        if (prev.getOpcode() == Opcode.NEW_INSTANCE && prev instanceof OneRegisterInstruction) {
+                            dstReg = ((OneRegisterInstruction) prev).getRegisterA();
+                            mImpl.replaceInstruction(j, dstReg < 16
+                                    ? new BuilderInstruction11n(Opcode.CONST_4, dstReg, 0)
+                                    : new BuilderInstruction21s(Opcode.CONST_16, dstReg, 0));
+                            break;
+                        }
+                    }
+                    mImpl.replaceInstruction(i, new BuilderInstruction3rc(
+                            Opcode.INVOKE_STATIC_RANGE, startReg + 1, 4, REF_SETTINGS_AGAIN));
+                    mImpl.addInstruction(i + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, dstReg));
+                    mImpl.addInstruction(i + 2, new BuilderInstruction21c(Opcode.CHECK_CAST, dstReg, TYPE_FN2));
+                    i += 2;
+                    again++;
+                }
+            }
+        }
+        if (titled != 1 || clicked != 1 || again != 1) {
+            return null;
+        }
+        count[0]++;
+        return new ImmutableMethod(
+                orig.getDefiningClass(),
+                "puretok",
+                orig.getParameters(),
+                orig.getReturnType(),
+                orig.getAccessFlags(),
+                orig.getAnnotations(),
+                orig.getHiddenApiRestrictions(),
+                mImpl
+        );
+    }
+
+    private static Method patchSettingsGroup(Method m, int[] count) {
+        String sig = methodSig(m);
+        if (!"LJIIIZ(LX/1S9o;ZZLX/009E;I)V".equals(sig)
+                && !"LIZLLL(LX/1S9n;ZZLjava/lang/String;LX/009E;II)V".equals(sig)) return m;
+        MethodImplementation impl = m.getImplementation();
+        if (impl == null || hasCallTo(impl, "Lapp/puretok/core/PureSettingsRow;", "draw")) return m;
+        MutableMethodImplementation mImpl = new MutableMethodImplementation(impl);
+        List<BuilderInstruction> insns = mImpl.getInstructions();
+        for (int i = 0; i < insns.size(); i++) {
+            BuilderInstruction insn = insns.get(i);
+            if (insn.getOpcode() == Opcode.INVOKE_STATIC_RANGE
+                    && insn instanceof Instruction3rc
+                    && insn instanceof ReferenceInstruction) {
+                Reference ref = ((ReferenceInstruction) insn).getReference();
+                if ("LX/1KYO;->LIZIZ(ZZLcom/ss/android/ugc/aweme/setting/ui/rvmpcompose/group/content/cell/ContentPreferenceVM;LX/009E;II)V".equals(ref.toString())) {
+                    Instruction3rc i3r = (Instruction3rc) insn;
+                    int firstReg = i3r.getStartRegister();
+                    mImpl.replaceInstruction(i, new BuilderInstruction3rc(
+                            Opcode.INVOKE_STATIC_RANGE, firstReg, 4, REF_SETTINGS_DRAW));
+                    mImpl.addInstruction(i + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT, firstReg));
+                    mImpl.addInstruction(i + 2, new BuilderInstruction3rc(
+                            Opcode.INVOKE_STATIC_RANGE, i3r.getStartRegister(), i3r.getRegisterCount(), ref));
+                    count[0]++;
+                    return withImpl(m, mImpl);
+                }
+            }
+        }
+        return m;
+    }
+
     private static boolean isInvokeStaticOpcode(Opcode op) {
         return op == Opcode.INVOKE_STATIC || op == Opcode.INVOKE_STATIC_RANGE;
     }
@@ -398,6 +529,45 @@ public final class FastDexRewriter {
 
         DexRewriter rewriter = new DexRewriter(new RewriterModule() {
             @Override
+            public Rewriter<ClassDef> getClassDefRewriter(final Rewriters rewriters) {
+                final Rewriter<ClassDef> base = new ClassDefRewriter(rewriters);
+                return new Rewriter<ClassDef>() {
+                    @Override
+                    public ClassDef rewrite(ClassDef value) {
+                        ClassDef out = base.rewrite(value);
+                        if (!CLS_SETTINGS_ROW.equals(out.getType())) {
+                            return out;
+                        }
+                        boolean hasPuretok = false;
+                        Method origLIZ = null;
+                        List<Method> methods = new ArrayList<Method>();
+                        for (Method m : out.getMethods()) {
+                            methods.add(m);
+                            if ("puretok".equals(m.getName())) hasPuretok = true;
+                            if ("LIZ(LX/0pIb;ZZLX/009E;I)V".equals(methodSig(m))) origLIZ = m;
+                        }
+                        if (!hasPuretok && origLIZ != null) {
+                            Method cloned = buildPureSettingsCellMethod(origLIZ, count);
+                            if (cloned != null) {
+                                methods.add(cloned);
+                                return new ImmutableClassDef(
+                                        out.getType(),
+                                        out.getAccessFlags(),
+                                        out.getSuperclass(),
+                                        out.getInterfaces(),
+                                        out.getSourceFile(),
+                                        out.getAnnotations(),
+                                        out.getFields(),
+                                        methods
+                                );
+                            }
+                        }
+                        return out;
+                    }
+                };
+            }
+
+            @Override
             public Rewriter<Method> getMethodRewriter(final Rewriters rewriters) {
                 final Rewriter<Method> base = new MethodRewriter(rewriters);
                 return new Rewriter<Method>() {
@@ -428,6 +598,8 @@ public final class FastDexRewriter {
                             out = patchSharePackage(m, count);
                         } else if (CLS_SS_HTTP_CALL.equals(cls)) {
                             out = patchSsHttpCall(m, count);
+                        } else if (CLS_SETTINGS_GROUP.equals(cls)) {
+                            out = patchSettingsGroup(m, count);
                         }
                         specialMemo.put(mk, out);
                         return out;

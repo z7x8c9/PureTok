@@ -43,18 +43,22 @@ public final class FlagsGuard {
         OVERRIDES.put("profile_bg_delete_enable", Boolean.TRUE);
         OVERRIDES.put("profile_bg_image_preview", Boolean.TRUE);
 
-        // TikTok new emojis (comments, DM, reposts, stories)
-        OVERRIDES.put("tt_cmt_new_emoji", one);
-        OVERRIDES.put("tt_im_new_emoji", one);
-        OVERRIDES.put("tt_repost_new_emoji", one);
+        // TikTok new emojis (2/3 required by LX/0L5o, LX/0HUE and LX/0Gd3 for official_emoji/sets)
+        Integer two = Integer.valueOf(2);
+        OVERRIDES.put("tt_cmt_new_emoji", two);
+        OVERRIDES.put("tt_im_new_emoji", two);
+        OVERRIDES.put("tt_repost_new_emoji", two);
+        OVERRIDES.put("tt_im_new_emoji_image_url_refresh", one);
         OVERRIDES.put("im_story_use_new_emoji", Boolean.TRUE);
         OVERRIDES.put("tt_im_big_emoji_static_inset", one);
         OVERRIDES.put("tt_quick_comment_emoji_extension", one);
         OVERRIDES.put("reverse_comment_exposed_emoji", zero);
         OVERRIDES.put("comment_input_hide_emoji_bar", zero);
 
-        // Seekbar, photo-mode tap clear screen, and camera tools
+        // Seekbar thumbnails, photo-mode tap clear, captions in 2x/clear, camera tools
         OVERRIDES.put("enable_video_seekbar_visible", one);
+        OVERRIDES.put("seekbar_show_thumbnail_when_drag", one);
+        OVERRIDES.put("enable_caption_in_long_press_speed_up_and_clear_mode", one);
         OVERRIDES.put("photo_mode_tap_clear_screen_enable", one);
         OVERRIDES.put("camera_teleprompter_mode", one);
         OVERRIDES.put("fyp_auto_scroll", one);
@@ -95,6 +99,49 @@ public final class FlagsGuard {
             if ("ug_incentive_preprefetch_fission_enable".equals(key)
                     || "preload_uninstall_opt".equals(key)) {
                 return Boolean.FALSE;
+            }
+        }
+
+        // 3b. Wi-Fi & CDN stability: allow Cronet HTTP/2 fallback & Fresco MIO fallback, stop IPv6 stalls
+        if (PureConfig.isWifiFix()) {
+            if ("network_disable_cronet_fallback".equals(key)
+                    || "player_medialoader_ipv6_num".equals(key)) {
+                return Integer.valueOf(0);
+            }
+            if ("enable_fresco_pure_ttnet_exp".equals(key)) {
+                return Boolean.FALSE;
+            }
+            if ("pipo_disable_quic_switch".equals(key)) {
+                return Integer.valueOf(1);
+            }
+        }
+
+        // 3c. Experimental TikTok features (each has its own toggle in PureSettings)
+        if (PureConfig.isBackgroundPlay()) {
+            if ("background_play_enable".equals(key) || "background_play_collection_enable".equals(key)) {
+                return Boolean.TRUE;
+            }
+        }
+        if (PureConfig.isPinchClear()) {
+            if ("pinch_to_clear_mode".equals(key)
+                    || "full_page_clear_mode_enable".equals(key)
+                    || "immersive_clear_mode_exp".equals(key)) {
+                return Integer.valueOf(1);
+            }
+        }
+        if (PureConfig.isOfflineMode()) {
+            if ("offline_mode_enable".equals(key)
+                    || "offline_mode_expand_entrance".equals(key)
+                    || "offline_mode_default_enable".equals(key)) {
+                return Integer.valueOf(1);
+            }
+        }
+        if (PureConfig.isHdUpload()) {
+            if ("enable_1080p_photo_to_video".equals(key)) {
+                return Boolean.TRUE;
+            }
+            if ("studio_ep_fix_720_to_1080".equals(key)) {
+                return Integer.valueOf(1);
             }
         }
 
@@ -170,8 +217,24 @@ public final class FlagsGuard {
         Object pluginVal = PluginManager.dispatchExperiment(key, null);
         if (pluginVal != null && (type == null || type.isInstance(pluginVal))) return pluginVal;
 
-        if (!PureConfig.isUnlockFeatures() || type == null) return null;
+        if (type == null) return null;
 
+        if ("image_mio_fallback_ttnet".equals(key) && PureConfig.isWifiFix()) {
+            return buildConfig(type, new String[]{"enableFallback"}, new Object[]{Boolean.TRUE});
+        }
+
+        if (!PureConfig.isUnlockFeatures()) return null;
+
+        if ("tt_cmt_new_emoji_surfaces".equals(key)) {
+            return buildConfig(type,
+                    new String[]{"longPressQuickComment", "emojiBar", "quickComment"},
+                    new Object[]{Boolean.TRUE, Boolean.TRUE, Boolean.TRUE});
+        }
+        if ("tt_im_new_emoji_surfaces".equals(key)) {
+            return buildConfig(type,
+                    new String[]{"halfPageReply", "quickReply", "feedReaction", "messageReaction", "sharePanel"},
+                    new Object[]{Boolean.TRUE, Boolean.TRUE, Boolean.TRUE, Boolean.TRUE, Boolean.TRUE});
+        }
         if ("comment_poll_consumer_config".equals(key)) {
             return buildConfig(type, new String[]{"enable", "badgeEnable"}, new Object[]{Boolean.TRUE, Boolean.TRUE});
         }

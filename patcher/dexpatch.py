@@ -143,6 +143,8 @@ SPECIAL_CLASSES = {
     "Lcom/ss/android/ugc/aweme/share/improve/pkg/AwemeSharePackage;",
     "Lcom/bytedance/lobby/google/GoogleAuth;",
     "Lcom/bytedance/retrofit2/SsHttpCall;",
+    "LX/1KY1;",
+    "LX/1KYH;",
 }
 
 # Build fast lookup map: full_orig_ref -> (is_static_orig, replacement_ref)
@@ -232,6 +234,10 @@ def verify_runtime_targets(injected_dex: bytes) -> None:
         "Lapp/puretok/core/FlagsGuard;->pollOptionPeek(Lcom/ss/android/ugc/aweme/comment/model/PollInfo;)Ljava/lang/Integer;",
         "Lapp/puretok/core/ShareGuard;->onSharePackage(Ljava/lang/Object;)V",
         "Lapp/puretok/core/NetGuard;->checkRetrofitCall(Ljava/lang/Object;)V",
+        "Lapp/puretok/core/PureSettingsRow;->title()Ljava/lang/String;",
+        "Lapp/puretok/core/PureSettingsRow;->onClick(Landroid/content/Context;)Ljava/lang/Object;",
+        "Lapp/puretok/core/PureSettingsRow;->again(Ljava/lang/Object;ZZI)Ljava/lang/Object;",
+        "Lapp/puretok/core/PureSettingsRow;->draw(ZZLjava/lang/Object;Ljava/lang/Object;)Z",
     }
     missing = sorted(needed - defined)
     if missing:

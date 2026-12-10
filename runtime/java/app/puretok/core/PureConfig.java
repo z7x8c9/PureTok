@@ -37,6 +37,11 @@ public final class PureConfig {
     public static final String KEY_CLEAN_LINKS = "clean_links";
     public static final String KEY_SHARE_BAR = "share_audio_bar";
     public static final String KEY_AUTO_UPDATE = "auto_update_on_launch";
+    public static final String KEY_WIFI_FIX = "wifi_network_fix";
+    public static final String KEY_BG_PLAY = "exp_background_play";
+    public static final String KEY_PINCH_CLEAR = "exp_pinch_clear";
+    public static final String KEY_OFFLINE_MODE = "exp_offline_mode";
+    public static final String KEY_HD_UPLOAD = "exp_hd_upload";
 
     public static final String[][] REGIONS = {
             {"US", "310260", "T-Mobile", "United States"},
@@ -77,6 +82,11 @@ public final class PureConfig {
     private static volatile boolean cleanLinks = true;
     private static volatile boolean shareBar = true;
     private static volatile boolean autoUpdateOnLaunch = true;
+    private static volatile boolean wifiFix = true;
+    private static volatile boolean backgroundPlay = true;
+    private static volatile boolean pinchClear = true;
+    private static volatile boolean offlineMode = true;
+    private static volatile boolean hdUpload = true;
 
     private PureConfig() {}
 
@@ -117,6 +127,11 @@ public final class PureConfig {
         cleanLinks = p.getBoolean(KEY_CLEAN_LINKS, true);
         shareBar = p.getBoolean(KEY_SHARE_BAR, true);
         autoUpdateOnLaunch = p.getBoolean(KEY_AUTO_UPDATE, true);
+        wifiFix = p.getBoolean(KEY_WIFI_FIX, true);
+        backgroundPlay = p.getBoolean(KEY_BG_PLAY, true);
+        pinchClear = p.getBoolean(KEY_PINCH_CLEAR, true);
+        offlineMode = p.getBoolean(KEY_OFFLINE_MODE, true);
+        hdUpload = p.getBoolean(KEY_HD_UPLOAD, true);
     }
 
     private static String[] parseWords(String raw) {
@@ -181,6 +196,11 @@ public final class PureConfig {
         out.put(KEY_CLEAN_LINKS, cleanLinks);
         out.put(KEY_SHARE_BAR, shareBar);
         out.put(KEY_AUTO_UPDATE, autoUpdateOnLaunch);
+        out.put(KEY_WIFI_FIX, wifiFix);
+        out.put(KEY_BG_PLAY, backgroundPlay);
+        out.put(KEY_PINCH_CLEAR, pinchClear);
+        out.put(KEY_OFFLINE_MODE, offlineMode);
+        out.put(KEY_HD_UPLOAD, hdUpload);
         return out.toString(2);
     }
 
@@ -229,4 +249,9 @@ public final class PureConfig {
     public static boolean isCleanLinks() { return cleanLinks; }
     public static boolean isShareBar() { return shareBar; }
     public static boolean isAutoUpdateOnLaunch() { return autoUpdateOnLaunch; }
+    public static boolean isWifiFix() { return wifiFix; }
+    public static boolean isBackgroundPlay() { return backgroundPlay; }
+    public static boolean isPinchClear() { return pinchClear; }
+    public static boolean isOfflineMode() { return offlineMode; }
+    public static boolean isHdUpload() { return hdUpload; }
 }

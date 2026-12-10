@@ -111,6 +111,48 @@ class PureTokTests(unittest.TestCase):
                     "    return-wide p1\n"
                     ".end method\n"
                 ),
+                "Cell1KY1.smali": (
+                    ".class public LX/1KY1;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public static LIZ(LX/0pIb;ZZLX/009E;I)V\n"
+                    "    .registers 14\n"
+                    "    const v0, 0x7f112cdc\n"
+                    "    invoke-static {v0, p3}, LX/01FE;->LIZIZ(ILX/009E;)Ljava/lang/String;\n"
+                    "    new-instance v0, Lkotlin/jvm/internal/AwS449S0200000_24_I1;\n"
+                    "    const/4 v2, 0x0\n"
+                    "    const/16 v3, 0x53\n"
+                    "    invoke-direct {v0, p0, v2, v3}, Lkotlin/jvm/internal/AwS449S0200000_24_I1;-><init>(LX/0pIb;Landroid/content/Context;I)V\n"
+                    "    new-instance v0, Lkotlin/jvm/internal/AwS1S0121000_37_I1;\n"
+                    "    const/16 v9, 0x0\n"
+                    "    move-object v4, v0\n"
+                    "    move-object v5, p0\n"
+                    "    move v6, p1\n"
+                    "    move v7, p2\n"
+                    "    move v8, p4\n"
+                    "    invoke-direct/range {v4 .. v9}, Lkotlin/jvm/internal/AwS1S0121000_37_I1;-><init>(LX/0pIb;ZZII)V\n"
+                    "    return-void\n"
+                    ".end method\n"
+                ),
+                "Group1KYH.smali": (
+                    ".class public LX/1KYH;\n"
+                    ".super Ljava/lang/Object;\n"
+                    ".method public static LJIIIZ(LX/1S9o;ZZLX/009E;I)V\n"
+                    "    .registers 12\n"
+                    "    move v0, p1\n"
+                    "    const/4 v1, 0x0\n"
+                    "    const/4 v2, 0x0\n"
+                    "    move-object v3, p3\n"
+                    "    move v4, p4\n"
+                    "    const/4 v5, 0x0\n"
+                    "    invoke-static/range {v0 .. v5}, LX/1KYO;->LIZIZ(ZZLcom/ss/android/ugc/aweme/setting/ui/rvmpcompose/group/content/cell/ContentPreferenceVM;LX/009E;II)V\n"
+                    "    return-void\n"
+                    ".end method\n"
+                    ".method public static LIZLLL(LX/1S9n;ZZLjava/lang/String;LX/009E;II)V\n"
+                    "    .registers 21\n"
+                    "    invoke-static/range {p0 .. p5}, LX/1KYO;->LIZIZ(ZZLcom/ss/android/ugc/aweme/setting/ui/rvmpcompose/group/content/cell/ContentPreferenceVM;LX/009E;II)V\n"
+                    "    return-void\n"
+                    ".end method\n"
+                ),
             }
             for fn, src in fixtures.items():
                 with open(os.path.join(smali_dir, fn), "w", encoding="utf-8") as f:
@@ -126,7 +168,7 @@ class PureTokTests(unittest.TestCase):
 
             res = dexpatch.patch_batch_fast([("classes.dex", raw_dex)], 23, None, 2)
             patched_dex, cnt = res["classes.dex"]
-            self.assertGreaterEqual(cnt, 10)  # 4 calls + GoogleAuth + PollCell + SharePkg + SsHttpCall + 2 AB
+            self.assertGreaterEqual(cnt, 13)  # 4 calls + GoogleAuth + PollCell + SharePkg + SsHttpCall + 2 AB + 1KY1 + 2x 1KYH
 
             out_dex = os.path.join(tmp, "patched.dex")
             out_smali = os.path.join(tmp, "out_smali")
@@ -153,6 +195,11 @@ class PureTokTests(unittest.TestCase):
             self.assertIn("Lapp/puretok/core/FlagsGuard;->pollOptionPeek(", all_smali)
             self.assertIn("Lapp/puretok/core/FlagsGuard;->checkBool(Ljava/lang/String;)Ljava/lang/Boolean;", all_smali)
             self.assertIn("Lapp/puretok/core/FlagsGuard;->checkDouble(Ljava/lang/String;)Ljava/lang/Double;", all_smali)
+            self.assertIn(".method public static puretok(LX/0pIb;ZZLX/009E;I)V", all_smali)
+            self.assertIn("Lapp/puretok/core/PureSettingsRow;->title()Ljava/lang/String;", all_smali)
+            self.assertIn("Lapp/puretok/core/PureSettingsRow;->onClick(Landroid/content/Context;)Ljava/lang/Object;", all_smali)
+            self.assertIn("Lapp/puretok/core/PureSettingsRow;->again(Ljava/lang/Object;ZZI)Ljava/lang/Object;", all_smali)
+            self.assertIn("Lapp/puretok/core/PureSettingsRow;->draw(ZZLjava/lang/Object;Ljava/lang/Object;)Z", all_smali)
 
     def test_netguard_url_matching(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,6 +227,7 @@ class PureTokTests(unittest.TestCase):
                     "      \"https://log-va.tiktokv.com/service/2/dsign/\",\n"
                     "      \"https://log-va.tiktokv.com/service/2/app_alert_check/\",\n"
                     "      \"https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/feed/\",\n"
+                    "      \"https://api16-normal-c-useast1a.tiktokv.com/comment/list/\",\n"
                     "      \"https://mssdk16-normal.tiktokv.com/get_token\",\n"
                     "      \"https://login.tiktok.com/passport/user/login/\",\n"
                     "      \"https://v16m.tiktokcdn.com/video.mp4\",\n"
