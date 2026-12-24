@@ -217,8 +217,8 @@ public final class PureSettingsActivity extends Activity {
         addToggle(expCard, ICON_LAB, "Офлайн-кэш ленты",
                 "Сохраняет видео в кэш для просмотра без сети",
                 PureConfig.KEY_OFFLINE_MODE, PureConfig.isOfflineMode());
-        addToggle(expCard, ICON_LAB, "Экспорт фото-видео в 1080p",
-                "Разблокирует повышенное разрешение публикации",
+        addToggle(expCard, ICON_LAB, "Выгрузка в макс. качестве",
+                "1080p, высокий битрейт, порог ремукса 50 Мбит/с и авто-HD",
                 PureConfig.KEY_HD_UPLOAD, PureConfig.isHdUpload());
 
         // 7. Plugins

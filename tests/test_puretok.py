@@ -250,6 +250,50 @@ class PureTokTests(unittest.TestCase):
             )
             subprocess.run(["java", "-cp", f"{cls_dir}{os.pathsep}{android_jar}", "Probe"], check=True)
 
+    def test_flagsguard_hq_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            android_jar = toolchain.find_android_jar()
+            cls_dir = os.path.join(tmp, "cls")
+            os.makedirs(cls_dir, exist_ok=True)
+            poll_dir = os.path.join(tmp, "com", "ss", "android", "ugc", "aweme", "comment", "model")
+            os.makedirs(poll_dir, exist_ok=True)
+            with open(os.path.join(poll_dir, "PollInfo.java"), "w", encoding="utf-8") as f:
+                f.write("package com.ss.android.ugc.aweme.comment.model; public class PollInfo { public Integer userPollOption; }\n")
+            plug_dir = os.path.join(tmp, "app", "puretok", "core")
+            os.makedirs(plug_dir, exist_ok=True)
+            with open(os.path.join(plug_dir, "PluginManager.java"), "w", encoding="utf-8") as f:
+                f.write("package app.puretok.core; public class PluginManager { public static Object dispatchExperiment(String k, Object c) { return null; } }\n")
+            probe = os.path.join(tmp, "FlagsProbe.java")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write(
+                    "import app.puretok.core.FlagsGuard;\n"
+                    "public class FlagsProbe {\n"
+                    "  public static void main(String[] a) {\n"
+                    "    if (!Boolean.FALSE.equals(FlagsGuard.checkBool(\"enable_creative_byte_bench\"))) throw new AssertionError(\"bytebench\");\n"
+                    "    if (!Boolean.TRUE.equals(FlagsGuard.checkBool(\"enable_high_quality_video\"))) throw new AssertionError(\"hd btn\");\n"
+                    "    if (!Boolean.TRUE.equals(FlagsGuard.checkBool(\"enable_default_open_hd_video_switch\"))) throw new AssertionError(\"hd default\");\n"
+                    "    if (FlagsGuard.checkInt(\"upload_video_size_index\") != 4) throw new AssertionError(\"upload idx\");\n"
+                    "    if (FlagsGuard.checkInt(\"compile_video_size_index\") != 7) throw new AssertionError(\"compile idx\");\n"
+                    "    if (FlagsGuard.checkInt(\"bitrate_of_recode_threshold\") != 50000000) throw new AssertionError(\"recode\");\n"
+                    "    if (Float.compare(FlagsGuard.checkFloat(\"synthetic_video_bitrate\"), 5.0f) != 0) throw new AssertionError(\"bitrate\");\n"
+                    "    if (FlagsGuard.checkLong(\"synthetic_video_maxrate\") != 35000000L) throw new AssertionError(\"maxrate\");\n"
+                    "  }\n"
+                    "}\n"
+                )
+            subprocess.run(
+                [
+                    "javac", "-cp", android_jar, "-d", cls_dir,
+                    os.path.join(poll_dir, "PollInfo.java"),
+                    os.path.join(plug_dir, "PluginManager.java"),
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "FlagsGuard.java"),
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "PureConfig.java"),
+                    os.path.join(ROOT, "runtime", "java", "app", "puretok", "core", "Diary.java"),
+                    probe,
+                ],
+                check=True,
+            )
+            subprocess.run(["java", "-cp", f"{cls_dir}{os.pathsep}{android_jar}", "FlagsProbe"], check=True)
+
     def test_plugin_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "hello.ptp")

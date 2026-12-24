@@ -137,11 +137,48 @@ public final class FlagsGuard {
             }
         }
         if (PureConfig.isHdUpload()) {
-            if ("enable_1080p_photo_to_video".equals(key)) {
+            // Bypass ByteBench device downgrades so 1080p/bitrate/HD flags apply cleanly
+            if ("enable_creative_byte_bench".equals(key)
+                    || "studio_enable_creative_byte_bench_v2".equals(key)) {
+                return Boolean.FALSE;
+            }
+            if ("enable_1080p_photo_to_video".equals(key)
+                    || "enable_high_quality_video".equals(key)
+                    || "enable_default_open_hd_video_switch".equals(key)
+                    || "avtools_enable_hd_import_resolution".equals(key)
+                    || "avtools_enable_hd_record_resolution".equals(key)
+                    || "fast_import_1080p_higher_benchmark_enable".equals(key)
+                    || "fast_import_1080p_lower_benchmark_enable".equals(key)
+                    || "enable_4k_import_benchmark".equals(key)
+                    || "studio_enable_remux_video_and_audio_compile".equals(key)) {
                 return Boolean.TRUE;
             }
-            if ("studio_ep_fix_720_to_1080".equals(key)) {
+            if ("studio_ep_fix_720_to_1080".equals(key)
+                    || "enable_1080p_allowlist_priority".equals(key)) {
                 return Integer.valueOf(1);
+            }
+            // LX/0ODO (upload_video_size_category)[4] == "1080x1920"; LX/0ODC (video_size_category)[7] == "1080x1920"
+            if ("upload_video_size_index".equals(key)) {
+                return Integer.valueOf(4);
+            }
+            if ("compile_video_size_index".equals(key)
+                    || "high_quality_compile_video_size_index".equals(key)
+                    || "video_size_index".equals(key)) {
+                return Integer.valueOf(7);
+            }
+            // LX/1Ito multiplies synthetic_video_bitrate * 4 Mbps (5.0f -> 20 Mbps), capped by maxrate
+            if ("synthetic_video_bitrate".equals(key)) {
+                return Float.valueOf(5.0f);
+            }
+            if ("synthetic_video_maxrate".equals(key)) {
+                return Long.valueOf(35000000L);
+            }
+            if ("synthetic_video_quality".equals(key)) {
+                return Integer.valueOf(15);
+            }
+            if ("bitrate_of_recode_threshold".equals(key)
+                    || "high_quality_bitrate_of_recode_threshold".equals(key)) {
+                return Integer.valueOf(50000000);
             }
         }
 
